@@ -80,40 +80,81 @@ st.markdown("""
     }
 }
 
-/* === Wort-Kacheln im "Fehler finden" (Grid ≤ 8 pro Zeile, auf Mobile ≤ 4) === */
-.hunt-grid {
+/* === Wort-Kacheln im "Fehler finden" (JS-Klick ohne Rerun) === */
+.hunt-grid-js {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
     gap: 0.4rem;
 }
 @media (max-width: 599px) {
-    .hunt-grid {
+    .hunt-grid-js {
         grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
         gap: 0.3rem;
     }
 }
-.hunt-grid button {
-    min-height: 48px !important;
-    font-size: 1rem !important;
-    border-radius: 10px !important;
-    font-weight: 600 !important;
+.hunt-tile {
+    position: relative;
+    min-height: 48px;
+    padding: 0.5rem 0.6rem 0.5rem 1.9rem;
+    font-size: 0.95rem;
+    font-weight: 600;
+    text-align: center;
+    border-radius: 10px;
+    background: var(--card, #fff);
+    color: var(--foreground, #333);
+    border: 2px solid var(--border, #ddd);
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.08s, background 0.12s, border-color 0.12s;
 }
-
-/* Disabled Buttons im Hunt (nach Prüfen) */
-.hunt-btn-disabled {
-    display: inline-block;
-    min-height: 48px !important;
-    min-width: 70px !important;
-    padding: 0.5rem 0.75rem !important;
-    font-size: 1rem !important;
-    font-weight: 600 !important;
-    text-align: center !important;
-    border-radius: 10px !important;
-    background: var(--card) !important;
-    color: var(--foreground) !important;
-    opacity: 0.55 !important;
-    border: 1px solid var(--border) !important;
-    box-sizing: border-box !important;
+.hunt-tile:active { transform: scale(0.96); }
+.hunt-tile.selected {
+    background: #dbeafe;
+    border-color: #2563eb;
+    color: #1e3a8a;
+}
+.hunt-tile .tile-num,
+.hunt-tile-disabled .tile-num {
+    position: absolute;
+    top: 2px;
+    left: 4px;
+    font-size: 0.6rem;
+    font-weight: 700;
+    color: #888;
+    background: rgba(128,128,128,0.12);
+    border-radius: 4px;
+    padding: 0 3px;
+    min-width: 14px;
+    text-align: center;
+    line-height: 1.3;
+}
+.hunt-tile-disabled {
+    position: relative;
+    min-height: 48px;
+    padding: 0.5rem 0.6rem 0.5rem 1.9rem;
+    font-size: 0.95rem;
+    font-weight: 600;
+    text-align: center;
+    border-radius: 10px;
+    background: var(--card, #fff);
+    color: var(--foreground, #333);
+    opacity: 0.55;
+    border: 1px solid var(--border, #ddd);
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* === Scorecard-Metriken: auf Mobile untereinander === */
@@ -182,6 +223,10 @@ if os.getenv("DOCKER_ENV", "false") == "true":
     BACKEND_URL = os.getenv("BACKEND_URL", "http://backend:8000")
 else:
     BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000")
+
+# URL, die der Browser direkt erreichen kann (für JS-fetch in der Fehlerjagd).
+# In Docker: der Browser liegt außerhalb der Container → immer localhost.
+HUNT_BACKEND_URL = os.getenv("HUNT_BACKEND_URL", "http://localhost:8000")
 
 # ----------------------------------------------------------------------
 # Login-System: Benutzer auswählen oder erstellen
@@ -702,66 +747,224 @@ with tab_my_vocab:
 # TAB 3: Fehler finden (Mistake Hunt) — Anzeigehilfen (müssen vorher!)
 # ======================================================================
 
-def hunt_word_grid(sentence, hunt_index, selected, enabled):
+def hunt_interactive(hunt, user_id):
     """
-    Rendert die Wörter eines Satzes als anklickbare Kacheln (responsive Grid).
-    Klick = Markieren/Entmarkieren. Nur im aktiven Modus (enabled=True) klickbar.
+    Rendert die gesamte Fehlerjagd als HTML+JS-Widget.
+    Alle Interaktionen (Wortklick, Prüfen, Ergebnis, Navigation) laufen im
+    Browser — kein Streamlit-Rerun pro Klick. Der Server wird nur bei
+    'Prüfen' per fetch angesprochen (direkter API-Call).
     """
-    tokens = sentence.split()
-    for row_start in range(0, len(tokens), 8):
-        chunk = list(range(row_start, min(row_start + 8, len(tokens))))
-        cols = st.columns(len(chunk))
-        for col, i in zip(cols, chunk):
-            with col:
-                if enabled:
-                    if st.button(
-                        tokens[i],
-                        key=f"hunt_btn_{hunt_index}_{i}",
-                        type="primary" if i in selected else "secondary",
-                        use_container_width=True
-                    ):
-                        if i in selected:
-                            selected.discard(i)
-                        else:
-                            selected.add(i)
-                        st.rerun()
-                else:
-                    st.markdown(
-                        f"<div class='hunt-btn-disabled'>{escape(tokens[i])}</div>",
-                        unsafe_allow_html=True
-                    )
+    import json
 
+    sentences = [
+        {
+            "vocab_id": s["vocab_id"],
+            "broken": s["broken"],
+            "correct": s["correct"],
+            "errors": s["errors"],
+            "word": s["word"],
+            "translation": s["translation"],
+        }
+        for s in hunt["sentences"]
+    ]
 
-def hunt_result_sentence(sentence, per_index):
-    """
-    Rendert den Satz nach der Prüfung farblich:
-    grün = gefundener Fehler (mit Korrektur), rot = übersehen, gelb = Fehlklick.
-    """
-    tokens = sentence.split()
-    spans = []
-    for i, tok in enumerate(tokens):
-        info = (per_index or {}).get(str(i))
-        if info is None:
-            spans.append(f"<span>{escape(tok)}</span>&nbsp;")
-        elif info.get("status") == "found":
-            emoji = "📗" if info.get("type") == "grammar" else "✏️"
-            spans.append(
-                "<span style='background:#d1fae5;color:#065f46;padding:3px 8px;"
-                f"border-radius:8px;font-weight:600;white-space:nowrap;'>{escape(tok)} "
-                f"{emoji} → {escape(info.get('correct', ''))}</span>&nbsp;"
-            )
-        elif info.get("status") == "missed":
-            spans.append(
-                "<span style='background:#fee2e2;color:#991b1b;padding:3px 8px;"
-                f"border-radius:8px;font-weight:600;white-space:nowrap;'>{escape(tok)} "
-                f"❌ → {escape(info.get('correct', ''))}</span>&nbsp;"
-            )
-        else:
-            spans.append(
-                "<span style='background:#fef9c3;color:#854d0e;padding:3px 8px;"
-                f"border-radius:8px;'>{escape(tok)} 😅</span>&nbsp;"
-            )
-    st.markdown("".join(spans), unsafe_allow_html=True)
+    config = {
+        "user_id": user_id,
+        "backend": HUNT_BACKEND_URL,
+        "sentences": sentences,
+        "start_index": hunt["index"],
+        "start_score": hunt.get("total_score", 0),
+    }
+    config_json = json.dumps(config, ensure_ascii=False)
+
+    st.markdown(f'''
+<div id="hunt-app">
+    <div id="hunt-progress" style="font-weight:600;margin-bottom:0.5rem;"></div>
+    <div id="hunt-hint" style="color:var(--muted-foreground,#888);font-size:0.9rem;margin-bottom:1rem;"></div>
+    <div id="hunt-grid-container"></div>
+    <div id="hunt-sel-info" style="margin-top:0.5rem;color:var(--muted-foreground,#888);font-size:0.9rem;"></div>
+    <div id="hunt-actions" style="margin-top:1rem;display:flex;gap:0.5rem;flex-wrap:wrap;"></div>
+    <div id="hunt-result" style="margin-top:1rem;"></div>
+</div>
+<script>
+(function() {{
+    var CFG = {config_json};
+    var BACKEND = CFG.backend;
+    var USER_ID = CFG.user_id;
+    var SENTENCES = CFG.sentences;
+    var n = SENTENCES.length;
+    var idx = CFG.start_index;
+    var selected = new Set();
+    var totalScore = CFG.start_score;
+    var checked = false;
+
+    function esc(s) {{
+        var d = document.createElement('div');
+        d.textContent = s;
+        return d.innerHTML;
+    }}
+
+    function render() {{
+        var s = SENTENCES[idx];
+        document.getElementById('hunt-progress').textContent =
+            'Satz ' + (idx + 1) + ' von ' + n + ' — finde die zwei Fehler!';
+        document.getElementById('hunt-hint').textContent =
+            'Das Wort ist "' + s.word + '" (Deutsch: ' + s.translation +
+            ') · 📗 Grammatik = 3 Punkte · ✏️ Rechtschreibung = 1 Punkt';
+
+        var tokens = s.broken.split(' ');
+        var gridHtml = '<div class="hunt-grid-js">';
+        for (var i = 0; i < tokens.length; i++) {{
+            gridHtml += '<div class="hunt-tile" data-idx="' + i + '">' +
+                '<span class="tile-num">' + (i + 1) + '</span>' +
+                esc(tokens[i]) + '</div>';
+        }}
+        gridHtml += '</div>';
+        document.getElementById('hunt-grid-container').innerHTML = gridHtml;
+        document.getElementById('hunt-result').innerHTML = '';
+        document.getElementById('hunt-actions').innerHTML =
+            '<button id="hunt-check-btn" style="min-height:48px;padding:0.5rem 1.5rem;' +
+            'font-size:1rem;font-weight:600;border-radius:10px;border:2px solid #2563eb;' +
+            'background:#2563eb;color:white;cursor:pointer;">✅ Prüfen</button>';
+        document.getElementById('hunt-check-btn').onclick = doCheck;
+
+        checked = false;
+        selected = new Set();
+        updateSelInfo();
+
+        document.querySelectorAll('#hunt-grid-container .hunt-tile').forEach(function(tile) {{
+            tile.onclick = function() {{
+                var t = parseInt(this.dataset.idx);
+                if (selected.has(t)) {{ selected.delete(t); this.classList.remove('selected'); }}
+                else {{ selected.add(t); this.classList.add('selected'); }}
+                updateSelInfo();
+            }};
+        }});
+    }}
+
+    function updateSelInfo() {{
+        var info = document.getElementById('hunt-sel-info');
+        var nums = Array.from(selected).sort(function(a, b) {{ return a - b; }});
+        if (nums.length > 0) {{
+            info.textContent = 'Markiert: ' + nums.map(function(x) {{ return x + 1; }}).join(', ');
+            info.style.color = '#2563eb';
+        }} else {{
+            info.textContent = 'Tippe auf Wörter, die du für falsch hältst';
+            info.style.color = 'var(--muted-foreground,#888)';
+        }}
+    }}
+
+    function doCheck() {{
+        if (checked) return;
+        if (selected.size === 0) {{
+            document.getElementById('hunt-sel-info').textContent = '⚠️ Bitte zuerst Wörter markieren!';
+            document.getElementById('hunt-sel-info').style.color = '#dc2626';
+            return;
+        }}
+        checked = true;
+        var btn = document.getElementById('hunt-check-btn');
+        btn.disabled = true;
+        btn.style.opacity = '0.6';
+        btn.textContent = 'Wird geprüft...';
+
+        var s = SENTENCES[idx];
+        fetch(BACKEND + '/mistake-hunt/check', {{
+            method: 'POST',
+            headers: {{'Content-Type': 'application/json'}},
+            body: JSON.stringify({{
+                user_id: USER_ID,
+                vocab_id: s.vocab_id,
+                broken: s.broken,
+                correct: s.correct,
+                errors: s.errors,
+                clicked: Array.from(selected).sort(function(a, b) {{ return a - b; }})
+            }})
+        }}).then(function(r) {{ return r.json(); }})
+          .then(function(result) {{
+              totalScore += (result.score || 0);
+              renderResult(result);
+              var actions = document.getElementById('hunt-actions');
+              if (idx < n - 1) {{
+                  actions.innerHTML =
+                      '<button id="hunt-next-btn" style="min-height:48px;padding:0.5rem 1.5rem;' +
+                      'font-size:1rem;font-weight:600;border-radius:10px;border:2px solid #16a34a;' +
+                      'background:#16a34a;color:white;cursor:pointer;">➡️ Nächster Satz</button>';
+                  document.getElementById('hunt-next-btn').onclick = function() {{
+                      idx++; render();
+                  }};
+              }} else {{
+                  showFinal();
+              }}
+          }})
+          .catch(function(e) {{
+              checked = false;
+              btn.disabled = false;
+              btn.style.opacity = '1';
+              btn.textContent = '✅ Prüfen';
+              document.getElementById('hunt-sel-info').textContent = 'Fehler: ' + e.message;
+              document.getElementById('hunt-sel-info').style.color = '#dc2626';
+          }});
+    }}
+
+    function renderResult(result) {{
+        var s = SENTENCES[idx];
+        var tokens = s.broken.split(' ');
+        var perIndex = result.per_index || {{}};
+        var html = '<div class="hunt-grid-js" style="gap:0.3rem;">';
+        for (var i = 0; i < tokens.length; i++) {{
+            var info = perIndex[String(i)];
+            var t = esc(tokens[i]);
+            if (!info) {{
+                html += '<div style="background:var(--card,#fff);border:1px solid var(--border,#ddd);' +
+                    'border-radius:8px;padding:3px 8px;text-align:center;">' + t + '</div>';
+            }} else if (info.status === 'found') {{
+                var emoji = info.type === 'grammar' ? '📗' : '✏️';
+                html += '<div style="background:#d1fae5;color:#065f46;border:1px solid #065f46;' +
+                    'border-radius:8px;padding:3px 8px;font-weight:600;text-align:center;">' +
+                    t + ' ' + emoji + ' → ' + esc(info.correct || '') + '</div>';
+            }} else if (info.status === 'missed') {{
+                html += '<div style="background:#fee2e2;color:#991b1b;border:1px solid #991b1b;' +
+                    'border-radius:8px;padding:3px 8px;font-weight:600;text-align:center;">' +
+                    t + ' ❌ → ' + esc(info.correct || '') + '</div>';
+            }} else {{
+                html += '<div style="background:#fef9c3;color:#854d0e;border:1px solid #854d0e;' +
+                    'border-radius:8px;padding:3px 8px;text-align:center;">' + t + ' 😅</div>';
+            }}
+        }}
+        html += '</div>';
+
+        var found = result.found || 0;
+        var sc = result.score || 0;
+        if (found === 2) {{
+            html += '<div style="color:#065f46;font-weight:600;margin-top:0.5rem;">' +
+                '🎉 Du hast beide Fehler gefunden! +' + sc + ' Punkte</div>';
+        }} else if (found === 1) {{
+            html += '<div style="color:#854d0e;font-weight:600;margin-top:0.5rem;">' +
+                'Fast! 1 von 2 Fehlern gefunden. +' + sc + ' Punkte</div>';
+        }} else {{
+            html += '<div style="color:#991b1b;font-weight:600;margin-top:0.5rem;">' +
+                '😅 Keine Fehler gefunden. +0 Punkte</div>';
+        }}
+        document.getElementById('hunt-result').innerHTML = html;
+    }}
+
+    function showFinal() {{
+        document.getElementById('hunt-actions').innerHTML = '';
+        var finalDiv = document.createElement('div');
+        finalDiv.style.cssText = 'text-align:center;padding:1rem;background:var(--card,#fff);' +
+            'border-radius:12px;margin-top:0.5rem;';
+        finalDiv.innerHTML =
+            '<div style="font-size:1.5rem;font-weight:700;margin-bottom:0.5rem;">🏆 Fehlerjagd beendet!</div>' +
+            '<div style="font-size:1.2rem;">Gesamt: ' + totalScore + ' Punkte</div>' +
+            '<div style="margin-top:0.5rem;color:var(--muted-foreground,#888);">' +
+            'Drücke unten "Neue Fehlerjagd starten" für eine neue Runde.</div>';
+        document.getElementById('hunt-result').appendChild(finalDiv);
+    }}
+
+    render();
+}})();
+</script>
+''', unsafe_allow_html=True)
 
 
 # ======================================================================
@@ -825,91 +1028,12 @@ Tippe auf die Wörter, die du für falsch hältst, und drücke dann auf **Prüfe
 
     hunt = st.session_state.get("hunt")
     if hunt:
-        hunt_sentences = hunt["sentences"]
-        n = len(hunt_sentences)
-        s = hunt_sentences[hunt["index"]]
-
         st.markdown("---")
-        st.write(f"**Satz {hunt['index'] + 1} von {n}** — finde die zwei Fehler!")
-        st.caption(
-            f'Hint: Das Wort ist „{s["word"]}" (Deutsch: {s["translation"]})'
-            " · 📗 Grammatik = 3 Punkte · ✏️ Rechtschreibung = 1 Punkt"
-        )
+        hunt_interactive(hunt, USER_ID)
 
-        if not hunt["checked"]:
-            # Aktives Spiel: Wörter anklicken
-            hunt_word_grid(s["broken"], hunt["index"], hunt["selected"], enabled=True)
-
-            if st.button("✅ Prüfen", key="hunt_check", disabled=not hunt["selected"]):
-                with st.spinner("Wird geprüft..."):
-                    try:
-                        status, result = api_post(
-                            "/mistake-hunt/check",
-                            {
-                                "user_id": USER_ID,
-                                "vocab_id": s["vocab_id"],
-                                "broken": s["broken"],
-                                "correct": s["correct"],
-                                "errors": s["errors"],
-                                "clicked": sorted(hunt["selected"])
-                            }
-                        )
-                        if status == 200:
-                            hunt["total_score"] += result["score"]
-                            hunt["total_possible"] += result["possible_score"]
-                            hunt["feedback"] = result
-                            hunt["checked"] = True
-                            st.session_state["hunt"] = hunt
-                        else:
-                            st.error(result.get("detail", "Prüfung nicht möglich."))
-                    except requests.exceptions.RequestException as e:
-                        st.error(f"Fehler beim Prüfen: {str(e)}")
-                st.rerun()
-        else:
-            # Ausgewertet: farbige Darstellung + Punkte
-            fb = hunt["feedback"] or {}
-            hunt_result_sentence(s["broken"], fb.get("per_index", {}))
-
-            found = fb.get("found", 0)
-            if found == 2:
-                st.success(f"🎉 Du hast beide Fehler gefunden! +{fb.get('score', 0)} Punkte")
-            elif found == 1:
-                st.warning(f"Fast! Du hast 1 von 2 Fehlern gefunden. +{fb.get('score', 0)} Punkte")
-            else:
-                st.error(f"Diesen Satz hattest du übersehen. +{fb.get('score', 0)} Punkte — beim nächsten klappt's! 💪")
-
-            if fb.get("false_clicks"):
-                st.caption(
-                    f"Übrigens: {fb['false_clicks']} "
-                    + ("Wort war" if fb["false_clicks"] == 1 else "Wörter waren")
-                    + " eigentlich korrekt. 😊"
-                )
-            if fb.get("correct_sentence"):
-                st.markdown(f"✅ Richtig ist: **{fb['correct_sentence']}**")
-
-            if hunt["index"] + 1 < n:
-                if st.button("➡️ Nächster Satz", key="hunt_next"):
-                    hunt["index"] += 1
-                    hunt["selected"] = set()
-                    hunt["checked"] = False
-                    hunt["feedback"] = None
-                    st.session_state["hunt"] = hunt
-                    st.rerun()
-            else:
-                st.markdown("---")
-                st.subheader(
-                    f"🏁 Fehlerjagd fertig! Dein Ergebnis: "
-                    f"{hunt['total_score']} / {hunt['total_possible']} Punkte"
-                )
-                if hunt["total_possible"] and hunt["total_score"] == hunt["total_possible"]:
-                    st.success("Perfekt! Du hast jeden einzelnen Fehler gefunden! 🌟")
-                elif hunt["total_possible"] and hunt["total_score"] >= hunt["total_possible"] / 2:
-                    st.success("Stark! Schau dir deine Scorecard an. 🏆")
-                else:
-                    st.info("Kein Problem — aus Fehlern lernt man. Nochmal versuchen? 🔄")
-                if st.button("🔍 Neue Fehlerjagd", key="hunt_again"):
-                    del st.session_state["hunt"]
-                    st.rerun()
+        if st.button("🔄 Neue Fehlerjagd starten", key="hunt_again", use_container_width=True):
+            del st.session_state["hunt"]
+            st.rerun()
 
 
 # ======================================================================
