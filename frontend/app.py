@@ -777,21 +777,16 @@ def hunt_interactive(hunt, user_id):
     }
     config_json = json.dumps(config, ensure_ascii=False)
 
-    st.markdown(f'''<div id="hunt-app">
+    # Build HTML+JS - config as separate script tag to avoid f-string issues
+    html_js = """<div id="hunt-app">
     <div id="hunt-progress" style="font-weight:600;margin-bottom:0.5rem;"></div>
     <div id="hunt-hint" style="color:var(--muted-foreground,#888);font-size:0.9rem;margin-bottom:1rem;"></div>
     <div id="hunt-grid-container"></div>
     <div id="hunt-sel-info" style="margin-top:0.5rem;color:var(--muted-foreground,#888);font-size:0.9rem;"></div>
     <div id="hunt-actions" style="margin-top:1rem;display:flex;gap:0.5rem;flex-wrap:wrap;"></div>
     <div id="hunt-result" style="margin-top:1rem;"></div>
-</div>''', unsafe_allow_html=True)
-
-    st.markdown(
-        f'<script id="hunt-config" type="application/json">{config_json}</script>',
-        unsafe_allow_html=True,
-    )
-
-    st.markdown("""
+</div>
+<script id="hunt-config" type="application/json">""" + config_json + """</script>
 <script>
 (function() {
     var script = document.getElementById('hunt-config');
@@ -840,14 +835,21 @@ def hunt_interactive(hunt, user_id):
         selected = new Set();
         updateSelInfo();
 
-        document.querySelectorAll('#hunt-grid-container .hunt-tile').forEach(function(tile) {
-            tile.onclick = function() {
-                var t = parseInt(this.dataset.idx);
-                if (selected.has(t)) { selected.delete(t); this.classList.remove('selected'); }
-                else { selected.add(t); this.classList.add('selected'); }
-                updateSelInfo();
-            };
-        });
+        var tiles = document.querySelectorAll('#hunt-grid-container .hunt-tile');
+        for (var t = 0; t < tiles.length; t++) {
+            tiles[t].onclick = (function(idx) {
+                return function() {
+                    if (selected.has(idx)) {
+                        selected.delete(idx);
+                        this.classList.remove('selected');
+                    } else {
+                        selected.add(idx);
+                        this.classList.add('selected');
+                    }
+                    updateSelInfo();
+                };
+            })(t);
+        }
     }
 
     function updateSelInfo() {
@@ -971,8 +973,8 @@ def hunt_interactive(hunt, user_id):
 
     render();
 })();
-</script>
-""", unsafe_allow_html=True)
+</script>"""
+    st.markdown(html_js, unsafe_allow_html=True)
 
 
 # ======================================================================
@@ -1022,7 +1024,7 @@ Tippe auf die Wörter, die du für falsch hältst, und drücke dann auf **Prüfe
                     st.session_state["hunt"] = {
                         "sentences": data["sentences"],
                         "index": 0,
-                        "selected": set(),
+                        "selected": [],  # List für Streamlit-Kompatibilität; wird im JS als Set verwendet
                         "checked": False,
                         "feedback": None,
                         "total_score": 0,
