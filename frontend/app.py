@@ -777,18 +777,26 @@ def hunt_interactive(hunt, user_id):
     }
     config_json = json.dumps(config, ensure_ascii=False)
 
-    st.markdown(f'''
-<div id="hunt-app">
+    st.markdown(f'''<div id="hunt-app">
     <div id="hunt-progress" style="font-weight:600;margin-bottom:0.5rem;"></div>
     <div id="hunt-hint" style="color:var(--muted-foreground,#888);font-size:0.9rem;margin-bottom:1rem;"></div>
     <div id="hunt-grid-container"></div>
     <div id="hunt-sel-info" style="margin-top:0.5rem;color:var(--muted-foreground,#888);font-size:0.9rem;"></div>
     <div id="hunt-actions" style="margin-top:1rem;display:flex;gap:0.5rem;flex-wrap:wrap;"></div>
     <div id="hunt-result" style="margin-top:1rem;"></div>
-</div>
+</div>''', unsafe_allow_html=True)
+
+    st.markdown(
+        f'<script id="hunt-config" type="application/json">{config_json}</script>',
+        unsafe_allow_html=True,
+    )
+
+    st.markdown("""
 <script>
-(function() {{
-    var CFG = {config_json};
+(function() {
+    var script = document.getElementById('hunt-config');
+    if (!script) return;
+    var CFG = JSON.parse(script.textContent);
     var BACKEND = CFG.backend;
     var USER_ID = CFG.user_id;
     var SENTENCES = CFG.sentences;
@@ -798,13 +806,13 @@ def hunt_interactive(hunt, user_id):
     var totalScore = CFG.start_score;
     var checked = false;
 
-    function esc(s) {{
+    function esc(s) {
         var d = document.createElement('div');
         d.textContent = s;
         return d.innerHTML;
-    }}
+    }
 
-    function render() {{
+    function render() {
         var s = SENTENCES[idx];
         document.getElementById('hunt-progress').textContent =
             'Satz ' + (idx + 1) + ' von ' + n + ' — finde die zwei Fehler!';
@@ -814,11 +822,11 @@ def hunt_interactive(hunt, user_id):
 
         var tokens = s.broken.split(' ');
         var gridHtml = '<div class="hunt-grid-js">';
-        for (var i = 0; i < tokens.length; i++) {{
+        for (var i = 0; i < tokens.length; i++) {
             gridHtml += '<div class="hunt-tile" data-idx="' + i + '">' +
                 '<span class="tile-num">' + (i + 1) + '</span>' +
                 esc(tokens[i]) + '</div>';
-        }}
+        }
         gridHtml += '</div>';
         document.getElementById('hunt-grid-container').innerHTML = gridHtml;
         document.getElementById('hunt-result').innerHTML = '';
@@ -832,35 +840,35 @@ def hunt_interactive(hunt, user_id):
         selected = new Set();
         updateSelInfo();
 
-        document.querySelectorAll('#hunt-grid-container .hunt-tile').forEach(function(tile) {{
-            tile.onclick = function() {{
+        document.querySelectorAll('#hunt-grid-container .hunt-tile').forEach(function(tile) {
+            tile.onclick = function() {
                 var t = parseInt(this.dataset.idx);
-                if (selected.has(t)) {{ selected.delete(t); this.classList.remove('selected'); }}
-                else {{ selected.add(t); this.classList.add('selected'); }}
+                if (selected.has(t)) { selected.delete(t); this.classList.remove('selected'); }
+                else { selected.add(t); this.classList.add('selected'); }
                 updateSelInfo();
-            }};
-        }});
-    }}
+            };
+        });
+    }
 
-    function updateSelInfo() {{
+    function updateSelInfo() {
         var info = document.getElementById('hunt-sel-info');
-        var nums = Array.from(selected).sort(function(a, b) {{ return a - b; }});
-        if (nums.length > 0) {{
-            info.textContent = 'Markiert: ' + nums.map(function(x) {{ return x + 1; }}).join(', ');
+        var nums = Array.from(selected).sort(function(a, b) { return a - b; });
+        if (nums.length > 0) {
+            info.textContent = 'Markiert: ' + nums.map(function(x) { return x + 1; }).join(', ');
             info.style.color = '#2563eb';
-        }} else {{
+        } else {
             info.textContent = 'Tippe auf Wörter, die du für falsch hältst';
             info.style.color = 'var(--muted-foreground,#888)';
-        }}
-    }}
+        }
+    }
 
-    function doCheck() {{
+    function doCheck() {
         if (checked) return;
-        if (selected.size === 0) {{
+        if (selected.size === 0) {
             document.getElementById('hunt-sel-info').textContent = '⚠️ Bitte zuerst Wörter markieren!';
             document.getElementById('hunt-sel-info').style.color = '#dc2626';
             return;
-        }}
+        }
         checked = true;
         var btn = document.getElementById('hunt-check-btn');
         btn.disabled = true;
@@ -868,87 +876,87 @@ def hunt_interactive(hunt, user_id):
         btn.textContent = 'Wird geprüft...';
 
         var s = SENTENCES[idx];
-        fetch(BACKEND + '/mistake-hunt/check', {{
+        fetch(BACKEND + '/mistake-hunt/check', {
             method: 'POST',
-            headers: {{'Content-Type': 'application/json'}},
-            body: JSON.stringify({{
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
                 user_id: USER_ID,
                 vocab_id: s.vocab_id,
                 broken: s.broken,
                 correct: s.correct,
                 errors: s.errors,
-                clicked: Array.from(selected).sort(function(a, b) {{ return a - b; }})
-            }})
-        }}).then(function(r) {{ return r.json(); }})
-          .then(function(result) {{
+                clicked: Array.from(selected).sort(function(a, b) { return a - b; })
+            })
+        }).then(function(r) { return r.json(); })
+          .then(function(result) {
               totalScore += (result.score || 0);
               renderResult(result);
               var actions = document.getElementById('hunt-actions');
-              if (idx < n - 1) {{
+              if (idx < n - 1) {
                   actions.innerHTML =
                       '<button id="hunt-next-btn" style="min-height:48px;padding:0.5rem 1.5rem;' +
                       'font-size:1rem;font-weight:600;border-radius:10px;border:2px solid #16a34a;' +
                       'background:#16a34a;color:white;cursor:pointer;">➡️ Nächster Satz</button>';
-                  document.getElementById('hunt-next-btn').onclick = function() {{
+                  document.getElementById('hunt-next-btn').onclick = function() {
                       idx++; render();
-                  }};
-              }} else {{
+                  };
+              } else {
                   showFinal();
-              }}
-          }})
-          .catch(function(e) {{
+              }
+          })
+          .catch(function(e) {
               checked = false;
               btn.disabled = false;
               btn.style.opacity = '1';
               btn.textContent = '✅ Prüfen';
               document.getElementById('hunt-sel-info').textContent = 'Fehler: ' + e.message;
               document.getElementById('hunt-sel-info').style.color = '#dc2626';
-          }});
-    }}
+          });
+    }
 
-    function renderResult(result) {{
+    function renderResult(result) {
         var s = SENTENCES[idx];
         var tokens = s.broken.split(' ');
-        var perIndex = result.per_index || {{}};
+        var perIndex = result.per_index || {};
         var html = '<div class="hunt-grid-js" style="gap:0.3rem;">';
-        for (var i = 0; i < tokens.length; i++) {{
+        for (var i = 0; i < tokens.length; i++) {
             var info = perIndex[String(i)];
             var t = esc(tokens[i]);
-            if (!info) {{
+            if (!info) {
                 html += '<div style="background:var(--card,#fff);border:1px solid var(--border,#ddd);' +
                     'border-radius:8px;padding:3px 8px;text-align:center;">' + t + '</div>';
-            }} else if (info.status === 'found') {{
+            } else if (info.status === 'found') {
                 var emoji = info.type === 'grammar' ? '📗' : '✏️';
                 html += '<div style="background:#d1fae5;color:#065f46;border:1px solid #065f46;' +
                     'border-radius:8px;padding:3px 8px;font-weight:600;text-align:center;">' +
                     t + ' ' + emoji + ' → ' + esc(info.correct || '') + '</div>';
-            }} else if (info.status === 'missed') {{
+            } else if (info.status === 'missed') {
                 html += '<div style="background:#fee2e2;color:#991b1b;border:1px solid #991b1b;' +
                     'border-radius:8px;padding:3px 8px;font-weight:600;text-align:center;">' +
                     t + ' ❌ → ' + esc(info.correct || '') + '</div>';
-            }} else {{
+            } else {
                 html += '<div style="background:#fef9c3;color:#854d0e;border:1px solid #854d0e;' +
                     'border-radius:8px;padding:3px 8px;text-align:center;">' + t + ' 😅</div>';
-            }}
-        }}
+            }
+        }
         html += '</div>';
 
         var found = result.found || 0;
         var sc = result.score || 0;
-        if (found === 2) {{
+        if (found === 2) {
             html += '<div style="color:#065f46;font-weight:600;margin-top:0.5rem;">' +
                 '🎉 Du hast beide Fehler gefunden! +' + sc + ' Punkte</div>';
-        }} else if (found === 1) {{
+        } else if (found === 1) {
             html += '<div style="color:#854d0e;font-weight:600;margin-top:0.5rem;">' +
                 'Fast! 1 von 2 Fehlern gefunden. +' + sc + ' Punkte</div>';
-        }} else {{
+        } else {
             html += '<div style="color:#991b1b;font-weight:600;margin-top:0.5rem;">' +
                 '😅 Keine Fehler gefunden. +0 Punkte</div>';
-        }}
+        }
         document.getElementById('hunt-result').innerHTML = html;
-    }}
+    }
 
-    function showFinal() {{
+    function showFinal() {
         document.getElementById('hunt-actions').innerHTML = '';
         var finalDiv = document.createElement('div');
         finalDiv.style.cssText = 'text-align:center;padding:1rem;background:var(--card,#fff);' +
@@ -959,12 +967,12 @@ def hunt_interactive(hunt, user_id):
             '<div style="margin-top:0.5rem;color:var(--muted-foreground,#888);">' +
             'Drücke unten "Neue Fehlerjagd starten" für eine neue Runde.</div>';
         document.getElementById('hunt-result').appendChild(finalDiv);
-    }}
+    }
 
     render();
-}})();
+})();
 </script>
-''', unsafe_allow_html=True)
+""", unsafe_allow_html=True)
 
 
 # ======================================================================
