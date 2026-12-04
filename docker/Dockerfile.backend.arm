@@ -1,0 +1,35 @@
+FROM --platform=linux/arm64 python:3.11-slim
+
+WORKDIR /app
+
+# Installiere notwendige Pakete für ARM
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+# Aktualisiere pip und installiere kompatible Versionen
+RUN pip install --upgrade pip
+RUN pip install numpy==1.26.4 pyarrow==13.0.0
+
+# Kopiere requirements und installiere Abhängigkeiten
+COPY backend/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Kopiere den Backend-Code
+COPY backend/ .
+
+# Kopiere auch die AI-Module
+COPY ai/ ./ai/
+COPY database/ ./database/
+
+# Erstelle Datenbankverzeichnis
+RUN mkdir -p database
+
+# Setze PYTHONPATH
+ENV PYTHONPATH=/app
+
+# Exponiere den Port
+EXPOSE 8000
+
+# Starte die Anwendung
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

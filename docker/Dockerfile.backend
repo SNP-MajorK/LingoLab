@@ -1,0 +1,19 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# Kopiere requirements und installiere Abhängigkeiten
+COPY backend/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Kopiere den Backend-Code
+COPY backend/ .
+
+# Erstelle Datenbankverzeichnis
+RUN mkdir -p database
+
+# Exponiere den Port
+EXPOSE 8000
+
+# Starte die Anwendung
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]

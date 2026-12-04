@@ -1,0 +1,28 @@
+FROM --platform=linux/arm64 python:3.11-slim
+
+WORKDIR /app
+
+# Installiere notwendige Pakete für ARM
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+# Aktualisiere pip und installiere kompatible Versionen
+RUN pip install --upgrade pip
+RUN pip install numpy==1.26.4 pyarrow==13.0.0
+
+# Kopiere requirements und installiere Abhängigkeiten
+COPY frontend/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Kopiere den Frontend-Code
+COPY frontend/ .
+
+# Setze PYTHONPATH
+ENV PYTHONPATH=/app
+
+# Exponiere den Port
+EXPOSE 8501
+
+# Starte die Anwendung
+CMD ["streamlit", "run", "app.py", "--server.port", "8501", "--server.address", "0.0.0.0"]

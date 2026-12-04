@@ -1,0 +1,40 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./database:/app/database
+    environment:
+      - PYTHONPATH=/app
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-}
+    restart: unless-stopped
+    networks:
+      - lingolab-network
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./frontend:/app
+    depends_on:
+      - backend
+    environment:
+      - DOCKER_ENV=true
+      - BACKEND_URL=http://backend:8000
+    restart: unless-stopped
+    networks:
+      - lingolab-network
+
+volumes:
+  database-data:
+
+networks:
+  lingolab-network:
+    driver: bridge

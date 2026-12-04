@@ -1,0 +1,923 @@
+import streamlit as st
+import requests
+import re
+import os
+from html import escape
+from datetime import datetime
+
+# App-Einstellungen
+st.set_page_config(
+    page_title="LingoLab - Englischlern-App",
+    page_icon="📚",
+    layout="centered"
+)
+
+# ──────────────────────────────────────────────────────────────────────
+# Responsive CSS für Tablet / Mobile (inject einmal ganz oben)
+# ──────────────────────────────────────────────────────────────────────
+st.markdown("""
+<style>
+/* === Basis: flüssige Container, keine festen Breiten === */
+.main .block-container {
+    max-width: 100% !important;
+    padding-left: 1rem !important;
+    padding-right: 1rem !important;
+    padding-top: 1rem !important;
+}
+
+/* === Tablet (≥ 768px) === */
+@media (min-width: 768px) {
+    .main .block-container {
+        max-width: 720px !important;
+        padding-left: 2rem !important;
+        padding-right: 2rem !important;
+    }
+}
+
+/* === Desktop (≥ 1024px) === */
+@media (min-width: 1024px) {
+    .main .block-container {
+        max-width: 960px !important;
+        padding-left: 3rem !important;
+        padding-right: 3rem !important;
+    }
+}
+
+/* === Touch-freundliche Buttons (min 44×44 px nach WCAG) === */
+.stButton > button,
+.stDownloadButton > button {
+    min-height: 44px !important;
+    font-size: 1rem !important;
+    padding: 0.6rem 1rem !important;
+}
+@media (max-width: 767px) {
+    .stButton > button,
+    .stDownloadButton > button {
+        width: 100% !important;        /* Full-Width auf Mobile */
+        margin-bottom: 0.5rem !important;
+    }
+}
+
+/* === Input-Felder größer für Touch === */
+.stTextInput > div > div > input,
+.stTextArea > div > textarea,
+.stNumberInput > div > div > input,
+.stSelectbox > div > div > div {
+    min-height: 44px !important;
+    font-size: 1rem !important;        /* Verhindert iOS Zoom beim Fokus */
+}
+
+/* === Spalten-Stack auf Mobile === */
+@media (max-width: 767px) {
+    /* Streamlit columns werden zu Block-Elementen */
+    .stHorizontalBlock {
+        flex-direction: column !important;
+        gap: 0.75rem !important;
+    }
+    .stHorizontalBlock > div {
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+}
+
+/* === Wort-Kacheln im "Fehler finden" (Grid ≤ 8 pro Zeile, auf Mobile ≤ 4) === */
+.hunt-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+    gap: 0.4rem;
+}
+@media (max-width: 599px) {
+    .hunt-grid {
+        grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+        gap: 0.3rem;
+    }
+}
+.hunt-grid button {
+    min-height: 48px !important;
+    font-size: 1rem !important;
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+}
+
+/* Disabled Buttons im Hunt (nach Prüfen) */
+.hunt-btn-disabled {
+    display: inline-block;
+    min-height: 48px !important;
+    min-width: 70px !important;
+    padding: 0.5rem 0.75rem !important;
+    font-size: 1rem !important;
+    font-weight: 600 !important;
+    text-align: center !important;
+    border-radius: 10px !important;
+    background: var(--card) !important;
+    color: var(--foreground) !important;
+    opacity: 0.55 !important;
+    border: 1px solid var(--border) !important;
+    box-sizing: border-box !important;
+}
+
+/* === Scorecard-Metriken: auf Mobile untereinander === */
+@media (max-width: 767px) {
+    .stMetric {
+        width: 100% !important;
+        margin-bottom: 0.75rem !important;
+    }
+    [data-testid="metric-container"] {
+        padding: 1rem !important;
+    }
+}
+
+/* === Fortschrittsbalken (Scorecards 7-Tage) === */
+@media (max-width: 767px) {
+    .stProgress > div > div {
+        height: 1.2rem !important;   /* dickerer Balken für Touch */
+    }
+}
+
+/* === Tab-Labels: kürzer auf kleinen Bildschirmen === */
+@media (max-width: 599px) {
+    [data-baseweb="tab-list"] {
+        gap: 0.2rem !important;
+    }
+    [data-baseweb="tab"] {
+        padding: 0.5rem 0.6rem !important;
+        font-size: 0.85rem !important;
+    }
+}
+
+/* === Weniger Whitespace in Containern === */
+@media (max-width: 767px) {
+    .element-container { margin-bottom: 0.6rem !important; }
+    hr { margin: 1rem 0 !important; }
+}
+
+/* === File Uploader: kompakter auf Mobile === */
+@media (max-width: 767px) {
+    [data-testid="stFileUploader"] { padding: 0.5rem !important; }
+    [data-testid="stFileUploader"] > div { gap: 0.5rem !important; }
+    [data-testid="stFileUploaderDropzone"] { min-height: 80px !important; padding: 1rem !important; }
+    [data-testid="stFileUploaderFile"] { font-size: 0.9rem !important; }
+}
+
+/* === Quiz-Antwort Input: vollbreit auf Mobile === */
+@media (max-width: 767px) {
+    .stTextInput > div > div > input {
+        width: 100% !important;
+    }
+}
+
+/* === Selectbox: besser touchbar === */
+@media (max-width: 767px) {
+    .stSelectbox > div > div > div { min-height: 48px !important; }
+}
+
+/* === Verhindere horizontales Scrollen === */
+html, body, .stApp { overflow-x: hidden !important; }
+</style>
+""", unsafe_allow_html=True)
+
+st.title("📚 LingoLab - Englischlern-App für Schüler der 6. Klasse")
+st.markdown("""
+Willkommen bei LingoLab! Hier kannst du deine englischen Sätze prüfen lassen
+und Vokabeln lernen.
+""")
+
+# Backend-URL (wird später angepasst)
+# In Docker Umgebung verwenden wir den Service-Namen, sonst localhost
+if os.getenv("DOCKER_ENV", "false") == "true":
+    BACKEND_URL = os.getenv("BACKEND_URL", "http://backend:8000")
+else:
+    BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000")
+
+# Benutzer-ID (für MVP einfach festgelegt)
+USER_ID = 1
+
+# Gemeinsame Auswahl der Vokabel-Bereiche (Quiz + Fehler finden)
+SCOPE_LABELS = {
+    "Diese Woche (letzte 7 Tage)": "week",
+    "Letzte 2 Wochen": "two_weeks",
+    "Noch nicht abgefragt": "new",
+    "Falsche Vokabeln": "wrong",
+    "Alle Vokabeln": "all"
+}
+
+
+# ----------------------------------------------------------------------
+# Backend-Hilfsfunktionen
+# ----------------------------------------------------------------------
+
+def api_post(path, payload, timeout=45):
+    """POST-Aufruf ans Backend. Gibt (status, json_dict) zurück."""
+    response = requests.post(f"{BACKEND_URL}{path}", json=payload, timeout=timeout)
+    try:
+        data = response.json()
+    except ValueError:
+        data = {"detail": response.text}
+    return response.status_code, data
+
+
+def api_get(path, timeout=10):
+    """GET-Aufruf ans Backend. Gibt (status, json_dict) zurück."""
+    response = requests.get(f"{BACKEND_URL}{path}", timeout=timeout)
+    try:
+        data = response.json()
+    except ValueError:
+        data = {"detail": response.text}
+    return response.status_code, data
+
+
+def normalize_answer(text):
+    """
+    Vereinheitlicht eine Antwort zum Vergleichen:
+    klein, ohne Satzzeichen, ohne Artikel am Anfang.
+    """
+    text = text.strip().lower()
+    text = re.sub(r"[.,!?;:'\"()\-]", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    for article in ("der", "die", "das", "ein", "eine", "einem", "einer", "einen", "eines"):
+        if text.startswith(article + " "):
+            text = text[len(article) + 1:].strip()
+    return text
+
+
+def is_correct_answer(answer, question):
+    """Vergleicht die eingegebene Antwort mit der richtigen (freundlich: Artikel ok)."""
+    a = normalize_answer(answer)
+    b = normalize_answer(question.get("answer", ""))
+    if not a or not b:
+        return False
+    return a == b
+
+
+# ----------------------------------------------------------------------
+# Tabs: Satzprüfung | Vokabeltrainer
+# ----------------------------------------------------------------------
+
+tab_sentence, tab_vocab, tab_my_vocab, tab_hunt, tab_score = st.tabs(
+    ["📝 Satz prüfen", "🔤 Vokabeltrainer", "📋 Meine Vokabeln", "🕵️ Fehler finden", "🏆 Scorecard"]
+)
+
+# ======================================================================
+# TAB 1: Satz prüfen
+# ======================================================================
+
+with tab_sentence:
+    # Eingabefeld für den Satz
+    sentence = st.text_area("Gib deinen englischen Satz ein:", height=100)
+
+    if st.button("Satz prüfen"):
+        if sentence.strip():
+            with st.spinner("Satz wird überprüft..."):
+                try:
+                    status, result = api_post(
+                        "/check-sentence",
+                        {"sentence": sentence, "user_id": USER_ID}
+                    )
+
+                    if status == 200:
+                        st.success("Satz erfolgreich überprüft!")
+
+                        st.subheader("Originaler Satz")
+                        st.write(result["original_sentence"])
+
+                        st.subheader("Korrektur")
+                        st.write(result["correction"])
+
+                        st.subheader("Erklärung")
+                        st.markdown(result["explanation"])
+
+                        st.subheader("Übung")
+                        st.markdown(result["exercise"])
+
+                        st.info("Satz wurde in der Datenbank gespeichert.")
+                    else:
+                        st.error(
+                            f"Fehler bei der Überprüfung: {status} - {result.get('detail', result)}"
+                        )
+
+                except requests.exceptions.RequestException as e:
+                    st.error(f"Fehler beim Verbinden mit dem Backend: {str(e)}")
+        else:
+            st.warning("Bitte gib einen Satz ein.")
+
+    # Fortschrittsanzeige
+    st.markdown("---")
+    st.subheader("Dein Fortschritt")
+
+    try:
+        status, progress_data = api_get(f"/user-progress/{USER_ID}")
+
+        if status == 200:
+            if progress_data["stats"]:
+                st.write("Tägliche Statistiken:")
+                for stat in progress_data["stats"]:
+                    date_str = datetime.strptime(stat["date"], "%Y-%m-%d").strftime("%d.%m.%Y")
+                    st.write(
+                        f"**{date_str}:** {stat['correct_sentences']} korrekt, "
+                        f"{stat['incorrect_sentences']} falsch"
+                    )
+            else:
+                st.write("Noch keine Daten vorhanden.")
+        else:
+            st.warning("Fehler beim Abrufen der Fortschrittsdaten.")
+
+    except requests.exceptions.RequestException as e:
+        st.warning(f"Fehler beim Abrufen des Fortschritts: {str(e)}")
+
+
+# ======================================================================
+# TAB 2: Vokabeltrainer
+# ======================================================================
+
+with tab_vocab:
+    st.subheader("🔤 Vokabeltrainer")
+
+    # ------------------------------------------------------------------
+    # 1. Vokabeln eintragen
+    # ------------------------------------------------------------------
+    st.markdown("**Neue Vokabel eintragen:**")
+    col1, col2, col3 = st.columns([1, 1, 0.4])
+    with col1:
+        vocab_english = st.text_input("Englisches Wort", placeholder="z. B. apple", key="vocab_eng")
+    with col2:
+        vocab_german = st.text_input("Deutsche Übersetzung", placeholder="z. B. Apfel", key="vocab_ger")
+    with col3:
+        st.write("")  # Abstand zum Button
+        add_clicked = st.button("➕ Speichern", use_container_width=True, key="vocab_add")
+
+    if add_clicked:
+        if vocab_english.strip() and vocab_german.strip():
+            try:
+                status, result = api_post(
+                    "/vocabulary",
+                    {
+                        "user_id": USER_ID,
+                        "english_word": vocab_english.strip(),
+                        "german_translation": vocab_german.strip()
+                    }
+                )
+                if status == 200:
+                    st.success(f'✅ "{result["english_word"]}" wurde gespeichert!')
+                else:
+                    st.warning(result.get("detail", "Speichern nicht möglich."))
+            except requests.exceptions.RequestException as e:
+                st.error(f"Fehler beim Speichern: {str(e)}")
+        else:
+            st.warning("Bitte trage sowohl ein englisches Wort als auch eine deutsche Übersetzung ein.")
+
+    # ------------------------------------------------------------------
+    # CSV-Import
+    # ------------------------------------------------------------------
+    st.markdown("---")
+    st.subheader("📥 CSV-Import")
+    st.caption("Datei mit Spalten: `english_word,german_translation` (Header optional)")
+    up = st.file_uploader("CSV-Datei auswählen", type=["csv"], key="vocab_csv")
+    c_imp1, c_imp2 = st.columns([1, 1])
+    with c_imp1:
+        clear_first = st.checkbox("Vorher alle Vokabeln dieses Bereichs löschen", key="vocab_clear")
+    with c_imp2:
+        if st.button("Import starten", disabled=up is None, key="vocab_import"):
+            if up is not None:
+                try:
+                    import csv, io
+                    content = up.getvalue().decode("utf-8-sig")
+                    reader = csv.reader(io.StringIO(content))
+                    header = next(reader, None)
+                    if header and header[0].lower() in ("english", "english_word", "wort", "en"):
+                        pass
+                    else:
+                        reader = csv.reader(io.StringIO(content))
+
+                    # Vorher löschen, falls gewünscht
+                    if clear_first:
+                        try:
+                            requests.delete(f"{BACKEND_URL}/vocabulary/user/{USER_ID}", timeout=10)
+                        except Exception:
+                            pass
+
+                    added = 0
+                    skipped = 0
+                    for row in reader:
+                        if len(row) < 2:
+                            continue
+                        en = row[0].strip()
+                        de = row[1].strip()
+                        if not en or not de:
+                            continue
+                        status, res = api_post("/vocabulary", {"user_id": USER_ID, "english_word": en, "german_translation": de})
+                        if status == 200:
+                            added += 1
+                        elif status == 409:
+                            skipped += 1
+                    st.success(f"Fertig: {added} hinzugefügt, {skipped} übersprungen (Duplikate).")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"Import-Fehler: {e}")
+
+    # ------------------------------------------------------------------
+    # 3. Quiz
+    # ------------------------------------------------------------------
+    st.markdown("---")
+    st.subheader("🎯 Quiz")
+
+    mode_labels = {
+        "Gemischt (beides)": "mixed",
+        "Englisch → Deutsch": "en_de",
+        "Deutsch → Englisch": "de_en",
+        "Lücken im Satz (Beispielsatz)": "sentence"
+    }
+    quiz_scope_labels = SCOPE_LABELS
+
+    qc1, qc2, qc3 = st.columns([1.4, 1.4, 0.8])
+    with qc1:
+        quiz_mode_label = st.selectbox("Quiz-Modus", list(mode_labels.keys()), key="quiz_mode")
+    with qc2:
+        quiz_scope_label = st.selectbox("Vokabel-Bereich", list(quiz_scope_labels.keys()), key="quiz_scope")
+    with qc3:
+        quiz_count = st.number_input("Anzahl Fragen", min_value=1, max_value=20, value=5, key="quiz_count")
+
+    if st.button("🚀 Quiz starten", key="quiz_start", use_container_width=True):
+        with st.spinner("Quiz wird vorbereitet... (Beispielsätze werden ggf. per KI erstellt)"):
+            try:
+                status, quiz_data = api_post(
+                    "/vocabulary/quiz",
+                    {
+                        "user_id": USER_ID,
+                        "scope": quiz_scope_labels[quiz_scope_label],
+                        "mode": mode_labels[quiz_mode_label],
+                        "count": int(quiz_count)
+                    },
+                    timeout=60
+                )
+                if status == 200:
+                    st.session_state["quiz"] = {
+                        "questions": quiz_data["questions"],
+                        "index": 0,
+                        "score": 0,
+                        "answered": False,
+                        "last_correct": None
+                    }
+                    st.rerun()
+                else:
+                    st.warning(quiz_data.get("detail", "Quiz konnte nicht gestartet werden."))
+            except requests.exceptions.RequestException as e:
+                st.error(f"Fehler beim Starten des Quiz: {str(e)}")
+
+    # ------------------------------------------------------------------
+    # Quiz-Verlauf
+    # ------------------------------------------------------------------
+    quiz = st.session_state.get("quiz")
+    if quiz:
+        questions = quiz["questions"]
+        n = len(questions)
+
+        if quiz["index"] < n and not quiz["answered"]:
+            q = questions[quiz["index"]]
+            st.markdown("---")
+            st.write(f"**Frage {quiz['index'] + 1} von {n}**")
+            st.markdown(f"### {q['prompt']}")
+            st.caption(q.get("hint", ""))
+
+            answer = st.text_input("Deine Antwort:", key=f"quiz_ans_{quiz['index']}_{q['vocab_id']}")
+            if st.button("✅ Prüfen", key="quiz_check", disabled=not answer.strip()):
+                correct = is_correct_answer(answer, q)
+                try:
+                    api_post(
+                        "/vocabulary/quiz/answer",
+                        {
+                            "user_id": USER_ID,
+                            "vocab_id": q["vocab_id"],
+                            "correct": correct
+                        }
+                    )
+                except requests.exceptions.RequestException:
+                    st.caption("(Ergebnis konnte nicht gespeichert werden – deine Antwort zählt trotzdem!)")
+                quiz["score"] += 1 if correct else 0
+                quiz["answered"] = True
+                quiz["last_correct"] = correct
+                st.session_state["quiz"] = quiz
+
+        if quiz.get("answered") and quiz["index"] < n:
+            q = questions[quiz["index"]]
+            if quiz["last_correct"]:
+                st.success("🎉 Richtig! Super gemacht!")
+            else:
+                correct_answer = q.get("answer", "")
+                st.error(f"Fast! Die richtige Antwort war: **{correct_answer}**")
+
+            if quiz["index"] + 1 < n:
+                if st.button("Weiter ➡️", key="quiz_next"):
+                    quiz["index"] += 1
+                    quiz["answered"] = False
+                    quiz["last_correct"] = None
+                    st.session_state["quiz"] = quiz
+                    st.rerun()
+            else:
+                st.markdown("---")
+                st.subheader(f"🏁 Quiz fertig! Dein Ergebnis: {quiz['score']} / {n}")
+                if quiz["score"] == n:
+                    st.success("Perfekt! Du hast alles richtig gemacht! 🌟")
+                elif quiz["score"] >= n / 2:
+                    st.success("Gut gemacht! Ein bisschen mehr Üben und du schaffst es perfekt!")
+                else:
+                    st.info("Kein Problem – übe die Vokabeln noch ein paar Mal. Das nächste Quiz wird besser!")
+                if st.button("🔄 Neues Quiz starten", key="quiz_again"):
+                    del st.session_state["quiz"]
+                    st.rerun()
+
+
+# ======================================================================
+# TAB: Meine Vokabeln
+# ======================================================================
+
+with tab_my_vocab:
+    st.subheader("📋 Meine Vokabeln")
+
+    # Filter-Zeile: Bereich und Suche
+    f1, f2 = st.columns([1, 1])
+    with f1:
+        scope_labels = SCOPE_LABELS
+        list_scope_label = st.selectbox("Bereich", list(scope_labels.keys()), key="list_scope_my")
+        list_scope = scope_labels[list_scope_label]
+    with f2:
+        search_query = st.text_input("Suche (Englisch/Deutsch)", key="vocab_search_my", placeholder="Wort suchen...").strip().lower()
+
+    try:
+        status, vocab_data = api_get(f"/vocabulary?user_id={USER_ID}&scope={list_scope}")
+        words = vocab_data.get("words", [])
+    except requests.exceptions.RequestException as e:
+        st.warning(f"Vokabeln konnten nicht geladen werden: {str(e)}")
+        words = []
+
+    # Suche anwenden
+    if search_query:
+        words = [w for w in words if search_query in w["english_word"].lower() or search_query in w["german_translation"].lower()]
+
+    if words:
+        st.write(f"{len(words)} Vokabeln gefunden:")
+        
+        # Scrollbarer Bereich: wir nutzen einen Anchor + JavaScript, der den Container
+        # direkt nach dem Anchor findet und scrollbar macht (funktioniert auf allen Streamlit-Versionen)
+        st.markdown("""
+        <div id="vocab-scroll-anchor-my"></div>
+        <script>
+        // Wir warten kurz, bis Streamlit die Elemente gerendert hat
+        setTimeout(function() {
+            const anchor = window.parent.document.getElementById('vocab-scroll-anchor-my');
+            if (!anchor) return;
+            // Der nächste Sibling des Parents ist der eigentliche Content-Container
+            let container = anchor.parentElement.nextElementSibling;
+            if (container) {
+                container.style.maxHeight = '400px';
+                container.style.overflowY = 'auto';
+                container.style.border = '1px solid var(--border)';
+                container.style.borderRadius = '8px';
+                container.style.padding = '15px';
+                container.style.background = 'var(--card)';
+                container.style.marginBottom = '20px';
+            }
+        }, 0);
+        </script>
+        """, unsafe_allow_html=True)
+        
+        with st.container():
+            for w in words:
+                created = ""
+                try:
+                    created = datetime.strptime(w["created_at"][:10], "%Y-%m-%d").strftime("%d.%m.")
+                except (ValueError, KeyError):
+                    pass
+                c1, c2, c3 = st.columns([2.2, 2.6, 1.0])
+                with c1:
+                    st.write(f"**{w['english_word']}**")
+                with c2:
+                    st.write(f"{w['german_translation']} ({created})")
+                    st.caption(f"✅ {w['correct_count']} · ❌ {w['incorrect_count']}")
+                with c3:
+                    if st.button("🗑️", key=f"del_my_{w['id']}", help=f'"{w["english_word"]}" löschen'):
+                        try:
+                            del_response = requests.delete(
+                                f"{BACKEND_URL}/vocabulary/{w['id']}", timeout=10
+                            )
+                            if del_response.status_code == 200:
+                                st.success(f'"{w["english_word"]}" gelöscht.')
+                                st.rerun()
+                            else:
+                                st.warning("Löschen nicht möglich.")
+                        except requests.exceptions.RequestException as e:
+                            st.error(f"Fehler beim Löschen: {str(e)}")
+    else:
+        st.info("In diesem Bereich sind noch keine Vokabeln gespeichert.")
+
+
+# ======================================================================
+# TAB 3: Fehler finden (Mistake Hunt) — Anzeigehilfen (müssen vorher!)
+# ======================================================================
+
+def hunt_word_grid(sentence, hunt_index, selected, enabled):
+    """
+    Rendert die Wörter eines Satzes als anklickbare Kacheln (responsive Grid).
+    Klick = Markieren/Entmarkieren. Nur im aktiven Modus (enabled=True) klickbar.
+    """
+    tokens = sentence.split()
+    for row_start in range(0, len(tokens), 8):
+        chunk = list(range(row_start, min(row_start + 8, len(tokens))))
+        cols = st.columns(len(chunk))
+        for col, i in zip(cols, chunk):
+            with col:
+                if enabled:
+                    if st.button(
+                        tokens[i],
+                        key=f"hunt_btn_{hunt_index}_{i}",
+                        type="primary" if i in selected else "secondary",
+                        use_container_width=True
+                    ):
+                        if i in selected:
+                            selected.discard(i)
+                        else:
+                            selected.add(i)
+                        st.rerun()
+                else:
+                    st.markdown(
+                        f"<div class='hunt-btn-disabled'>{escape(tokens[i])}</div>",
+                        unsafe_allow_html=True
+                    )
+
+
+def hunt_result_sentence(sentence, per_index):
+    """
+    Rendert den Satz nach der Prüfung farblich:
+    grün = gefundener Fehler (mit Korrektur), rot = übersehen, gelb = Fehlklick.
+    """
+    tokens = sentence.split()
+    spans = []
+    for i, tok in enumerate(tokens):
+        info = (per_index or {}).get(str(i))
+        if info is None:
+            spans.append(f"<span>{escape(tok)}</span>&nbsp;")
+        elif info.get("status") == "found":
+            emoji = "📗" if info.get("type") == "grammar" else "✏️"
+            spans.append(
+                "<span style='background:#d1fae5;color:#065f46;padding:3px 8px;"
+                f"border-radius:8px;font-weight:600;white-space:nowrap;'>{escape(tok)} "
+                f"{emoji} → {escape(info.get('correct', ''))}</span>&nbsp;"
+            )
+        elif info.get("status") == "missed":
+            spans.append(
+                "<span style='background:#fee2e2;color:#991b1b;padding:3px 8px;"
+                f"border-radius:8px;font-weight:600;white-space:nowrap;'>{escape(tok)} "
+                f"❌ → {escape(info.get('correct', ''))}</span>&nbsp;"
+            )
+        else:
+            spans.append(
+                "<span style='background:#fef9c3;color:#854d0e;padding:3px 8px;"
+                f"border-radius:8px;'>{escape(tok)} 😅</span>&nbsp;"
+            )
+    st.markdown("".join(spans), unsafe_allow_html=True)
+
+
+# ======================================================================
+# TAB 3: Fehler finden (Mistake Hunt)
+# ======================================================================
+
+with tab_hunt:
+    st.subheader("🕵️ Fehler finden")
+    st.markdown(
+        """
+Jeder Satz enthält **genau zwei Fehler**:
+- 📗 Einen **Grammatikfehler** → **3 Punkte**
+- ✏️ Einen **Rechtschreibfehler** → **1 Punkt**
+
+Tippe auf die Wörter, die du für falsch hältst, und drücke dann auf **Prüfen**!
+"""
+    )
+
+    hc1, hc2, hc3 = st.columns([1.4, 1.2, 0.8])
+    with hc1:
+        hunt_scope_label = st.selectbox(
+            "Vokabel-Bereich", list(SCOPE_LABELS.keys()), key="hunt_scope"
+        )
+    with hc2:
+        hunt_count = st.number_input(
+            "Anzahl Sätze", min_value=1, max_value=5, value=3, key="hunt_count"
+        )
+    with hc3:
+        st.write("")
+        hunt_start_clicked = st.button(
+            "🔍 Fehlerjagd starten", use_container_width=True, key="hunt_start"
+        )
+
+    if hunt_start_clicked:
+        with st.spinner("Fehlerjagd wird vorbereitet... (Sätze werden ggf. per KI erstellt)"):
+            try:
+                status, data = api_post(
+                    "/mistake-hunt",
+                    {
+                        "user_id": USER_ID,
+                        "scope": SCOPE_LABELS[hunt_scope_label],
+                        "count": int(hunt_count)
+                    },
+                    timeout=60
+                )
+                if status == 200:
+                    st.session_state["hunt"] = {
+                        "sentences": data["sentences"],
+                        "index": 0,
+                        "selected": set(),
+                        "checked": False,
+                        "feedback": None,
+                        "total_score": 0,
+                        "total_possible": 0
+                    }
+                    st.rerun()
+                else:
+                    st.warning(data.get("detail", "Fehlerjagd konnte nicht gestartet werden."))
+            except requests.exceptions.RequestException as e:
+                st.error(f"Fehler beim Starten der Fehlerjagd: {str(e)}")
+
+    hunt = st.session_state.get("hunt")
+    if hunt:
+        hunt_sentences = hunt["sentences"]
+        n = len(hunt_sentences)
+        s = hunt_sentences[hunt["index"]]
+
+        st.markdown("---")
+        st.write(f"**Satz {hunt['index'] + 1} von {n}** — finde die zwei Fehler!")
+        st.caption(
+            f'Hint: Das Wort ist „{s["word"]}" (Deutsch: {s["translation"]})'
+            " · 📗 Grammatik = 3 Punkte · ✏️ Rechtschreibung = 1 Punkt"
+        )
+
+        if not hunt["checked"]:
+            # Aktives Spiel: Wörter anklicken
+            hunt_word_grid(s["broken"], hunt["index"], hunt["selected"], enabled=True)
+
+            if st.button("✅ Prüfen", key="hunt_check", disabled=not hunt["selected"]):
+                with st.spinner("Wird geprüft..."):
+                    try:
+                        status, result = api_post(
+                            "/mistake-hunt/check",
+                            {
+                                "user_id": USER_ID,
+                                "vocab_id": s["vocab_id"],
+                                "broken": s["broken"],
+                                "correct": s["correct"],
+                                "errors": s["errors"],
+                                "clicked": sorted(hunt["selected"])
+                            }
+                        )
+                        if status == 200:
+                            hunt["total_score"] += result["score"]
+                            hunt["total_possible"] += result["possible_score"]
+                            hunt["feedback"] = result
+                            hunt["checked"] = True
+                            st.session_state["hunt"] = hunt
+                        else:
+                            st.error(result.get("detail", "Prüfung nicht möglich."))
+                    except requests.exceptions.RequestException as e:
+                        st.error(f"Fehler beim Prüfen: {str(e)}")
+                st.rerun()
+        else:
+            # Ausgewertet: farbige Darstellung + Punkte
+            fb = hunt["feedback"] or {}
+            hunt_result_sentence(s["broken"], fb.get("per_index", {}))
+
+            found = fb.get("found", 0)
+            if found == 2:
+                st.success(f"🎉 Du hast beide Fehler gefunden! +{fb.get('score', 0)} Punkte")
+            elif found == 1:
+                st.warning(f"Fast! Du hast 1 von 2 Fehlern gefunden. +{fb.get('score', 0)} Punkte")
+            else:
+                st.error(f"Diesen Satz hattest du übersehen. +{fb.get('score', 0)} Punkte — beim nächsten klappt's! 💪")
+
+            if fb.get("false_clicks"):
+                st.caption(
+                    f"Übrigens: {fb['false_clicks']} "
+                    + ("Wort war" if fb["false_clicks"] == 1 else "Wörter waren")
+                    + " eigentlich korrekt. 😊"
+                )
+            if fb.get("correct_sentence"):
+                st.markdown(f"✅ Richtig ist: **{fb['correct_sentence']}**")
+
+            if hunt["index"] + 1 < n:
+                if st.button("➡️ Nächster Satz", key="hunt_next"):
+                    hunt["index"] += 1
+                    hunt["selected"] = set()
+                    hunt["checked"] = False
+                    hunt["feedback"] = None
+                    st.session_state["hunt"] = hunt
+                    st.rerun()
+            else:
+                st.markdown("---")
+                st.subheader(
+                    f"🏁 Fehlerjagd fertig! Dein Ergebnis: "
+                    f"{hunt['total_score']} / {hunt['total_possible']} Punkte"
+                )
+                if hunt["total_possible"] and hunt["total_score"] == hunt["total_possible"]:
+                    st.success("Perfekt! Du hast jeden einzelnen Fehler gefunden! 🌟")
+                elif hunt["total_possible"] and hunt["total_score"] >= hunt["total_possible"] / 2:
+                    st.success("Stark! Schau dir deine Scorecard an. 🏆")
+                else:
+                    st.info("Kein Problem — aus Fehlern lernt man. Nochmal versuchen? 🔄")
+                if st.button("🔍 Neue Fehlerjagd", key="hunt_again"):
+                    del st.session_state["hunt"]
+                    st.rerun()
+
+
+# ======================================================================
+# TAB 4: Scorecard
+# ======================================================================
+
+with tab_score:
+    st.subheader("🏆 Scorecard")
+    st.caption(
+        "Punkte aus dem Spiel „Fehler finden“: 📗 Grammatik = 3 Punkte · ✏️ Rechtschreibung = 1 Punkt"
+    )
+
+    try:
+        status, data = api_get(f"/scorecard/{USER_ID}")
+    except requests.exceptions.RequestException as e:
+        st.warning(f"Scorecard konnte nicht geladen werden: {str(e)}")
+        status = None
+
+    if status == 200:
+        sc = data["scorecard"]
+
+        if sc["all_time"]["sessions"] == 0:
+            st.info("Noch keine Punkte gesammelt — starte eine Fehlerjagd! 🕵️")
+        else:
+            c1, c2, c3 = st.columns(3)
+            with c1:
+                st.metric(
+                    "⭐ Heute",
+                    f"{sc['today']['total']} Punkte",
+                    delta=f"Bestleistung: {sc['today']['best']}",
+                    delta_color="off"
+                )
+            with c2:
+                st.metric(
+                    "📅 Letzte 7 Tage",
+                    f"{sc['week']['total']} Punkte",
+                    delta=f"Bestleistung: {sc['week']['best']}",
+                    delta_color="off"
+                )
+            with c3:
+                st.metric(
+                    "🏆 Alle Zeiten",
+                    f"{sc['all_time']['total']} Punkte",
+                    delta=f"Bestleistung: {sc['all_time']['best']}",
+                    delta_color="off"
+                )
+
+            d1, d2 = st.columns(2)
+            with d1:
+                if sc["all_time"]["accuracy"] is not None:
+                    st.write(
+                        f"🎯 Trefferquote: **{sc['all_time']['accuracy']} %** "
+                        f"({sc['all_time']['found']} gefunden · "
+                        f"{sc['all_time']['missed']} übersehen)"
+                    )
+            with d2:
+                if sc.get("best_day"):
+                    bd = datetime.strptime(sc["best_day"]["date"], "%Y-%m-%d").strftime("%d.%m.%Y")
+                    st.write(
+                        f"👑 Top-Tag der Woche: **{bd}** mit "
+                        f"**{sc['best_day']['total']} Punkten**"
+                    )
+
+            st.markdown("---")
+            st.subheader("Deine letzten 7 Tage")
+            max_day = max((d["total"] for d in sc["recent_days"]), default=0)
+            for day in sc["recent_days"]:
+                date_str = datetime.strptime(day["date"], "%Y-%m-%d").strftime("%d.%m.%Y")
+                if day["total"] > 0:
+                    bar = day["total"] / max_day if max_day else 0
+                    st.progress(
+                        min(1.0, bar),
+                        text=(
+                            f"{date_str}: **{day['total']} Punkte** "
+                            f"(best {day['best']} · {day['sessions']} Jagd"
+                            + ("en" if day["sessions"] != 1 else "") + ")"
+                        )
+                    )
+                else:
+                    st.write(f"{date_str}: noch keine Fehlerjagd")
+    elif status is not None:
+        st.warning("Fehler beim Abrufen der Scorecard.")
+
+
+# ----------------------------------------------------------------------
+# Fußzeile
+# ----------------------------------------------------------------------
+st.markdown("---")
+st.markdown("### Über diese App")
+st.markdown("""
+Diese WebApp hilft dir beim Englischlernen durch:
+- Grammatikprüfung deiner Sätze
+- Erklärung von Fehlerquellen
+- Automatische Übungen zur Verbesserung
+- Vokabeltrainer mit Quiz und Satzbau-Übungen
+- **Vokabel-Verwaltung** (Liste, Suche, Import, Löschen)
+- „Fehler finden“-Spiel (Grammatik + Rechtschreibung)
+- Scorecard mit Tagesbestleistung und Rekord
+""")
