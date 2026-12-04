@@ -16,7 +16,8 @@ from database.schema import (
     add_user, add_sentence, update_user_progress, get_daily_stats,
     add_vocabulary, get_vocabulary, delete_vocabulary,
     set_vocabulary_sentence, record_quiz_result,
-    record_mistake_hunt, get_scorecard, delete_all_vocabulary
+    record_mistake_hunt, get_scorecard, delete_all_vocabulary,
+    get_all_users, delete_user
 )
 import random
 
@@ -486,3 +487,66 @@ async def scorecard(user_id: int):
         return {"user_id": user_id, "scorecard": get_scorecard(user_id)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Fehler beim Abrufen der Scorecard: {str(e)}")
+
+
+# ----------------------------------------------------------------------
+# User-Verwaltung
+# ----------------------------------------------------------------------
+
+@app.get("/users")
+async def list_users():
+    """Listet alle Benutzer auf"""
+    try:
+        users = get_all_users()
+        return {"users": users}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Fehler beim Abrufen der Benutzer: {str(e)}")
+
+
+@app.delete("/users/{user_id}")
+async def remove_user(user_id: int):
+    """Löscht einen Benutzer und ALLE seine Daten (Vokabeln, Satzwertungen, Fortschritt, Scorecard)"""
+    try:
+        if not delete_user(user_id):
+            raise HTTPException(status_code=404, detail="Benutzer nicht gefunden.")
+        return {"status": "deleted", "user_id": user_id}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Fehler beim Löschen des Benutzers: {str(e)}")
+
+
+@app.get("/user-data/{user_id}")
+async def get_user_data_overview(user_id: int):
+    """
+    Daten-Übersicht eines Benutzers: Anzahl Vokabeln, Sätze, Scorecard-Läufe, Fortschritt.
+    """
+    try:
+        import sqlite3
+        from database.schema import get_db_connection, DB_FILE
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        
+        cursor.execute("SELECT COUNT(*) FROM vocabulary WHERE user_id = ?", (user_id,))
+        vocab_count = cursor.fetchone()[0]
+        
+        cursor.execute("SELECT COUNT(*) FROM sentences WHERE user_id = ?", (user_id,))
+        sentence_count = cursor.fetchone()[0]
+        
+        cursor.execute("SELECT COUNT(*) FROM mistake_hunts WHERE user_id = ?", (user_id,))
+        hunt_count = cursor.fetchone()[0]
+        
+        cursor.execute("SELECT COUNT(*) FROM progress WHERE user_id = ?", (user_id,))
+        progress_count = cursor.fetchone()[0]
+        
+        conn.close()
+        
+        return {
+            "user_id": user_id,
+            "vocabulary": vocab_count,
+            "sentences": sentence_count,
+            "mistake_hunts": hunt_count,
+            "progress_entries": progress_count
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Fehler beim Abrufen der Daten: {str(e)}")

@@ -176,12 +176,6 @@ html, body, .stApp { overflow-x: hidden !important; }
 </style>
 """, unsafe_allow_html=True)
 
-st.title("📚 LingoLab - Englischlern-App für Schüler der 6. Klasse")
-st.markdown("""
-Willkommen bei LingoLab! Hier kannst du deine englischen Sätze prüfen lassen
-und Vokabeln lernen.
-""")
-
 # Backend-URL (wird später angepasst)
 # In Docker Umgebung verwenden wir den Service-Namen, sonst localhost
 if os.getenv("DOCKER_ENV", "false") == "true":
@@ -189,8 +183,102 @@ if os.getenv("DOCKER_ENV", "false") == "true":
 else:
     BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000")
 
-# Benutzer-ID (für MVP einfach festgelegt)
-USER_ID = 1
+# ----------------------------------------------------------------------
+# Login-System: Benutzer auswählen oder erstellen
+# ----------------------------------------------------------------------
+
+def load_users():
+    """Lädt alle Benutzer aus dem Backend."""
+    try:
+        response = requests.get(f"{BACKEND_URL}/users", timeout=10)
+        if response.status_code == 200:
+            return response.json().get("users", [])
+    except requests.exceptions.RequestException:
+        pass
+    return []
+
+
+def login_screen():
+    """Rendernt den Login-Screen. Gibt (user_id, user_name) zurück oder None."""
+    st.title("📚 LingoLab - Englischlern-App für Schüler der 6. Klasse")
+    st.markdown("Willkommen! Bitte wähle deinen Namen oder erstelle ein neues Profil.")
+    
+    users = load_users()
+    
+    col1, col2 = st.columns([1.2, 1])
+    
+    with col1:
+        if users:
+            names = [u["name"] for u in users]
+            selected = st.selectbox(
+                "Dein Name",
+                names + ["🆕 Neuer Benutzer..."],
+                key="login_select"
+            )
+        else:
+            st.write("Noch keine Benutzer vorhanden.")
+            selected = "🆕 Neuer Benutzer..."
+        
+        if st.button("➡️ Anmelden", key="login_btn", use_container_width=True, type="primary"):
+            if selected == "🆕 Neuer Benutzer...":
+                new_name = st.session_state.get("login_new_name", "").strip()
+                if new_name:
+                    try:
+                        resp = requests.post(
+                            f"{BACKEND_URL}/create-user",
+                            json={"name": new_name},
+                            timeout=10
+                        )
+                        if resp.status_code == 200:
+                            new_id = resp.json()["user_id"]
+                            st.session_state["user_id"] = new_id
+                            st.session_state["user_name"] = new_name
+                            st.rerun()
+                        else:
+                            st.error(resp.json().get("detail", "Name existiert bereits."))
+                    except requests.exceptions.RequestException as e:
+                        st.error(f"Fehler: {str(e)}")
+                else:
+                    st.warning("Bitte einen Namen eingeben (im rechten Feld).")
+            else:
+                for u in users:
+                    if u["name"] == selected:
+                        st.session_state["user_id"] = u["id"]
+                        st.session_state["user_name"] = u["name"]
+                        st.rerun()
+    
+    with col2:
+        st.write("")
+        st.write("")
+        new_name = st.text_input(
+            "Neuer Name (für neues Profil):",
+            key="login_new_name",
+            placeholder="z. B. Anna"
+        )
+    
+    st.markdown("---")
+    st.caption("💡 Jeder Benutzer hat sein eigenes Vokabel- und Punktesystem.")
+
+
+# Login-Screen anzeigen, falls nicht eingeloggt
+if "user_id" not in st.session_state:
+    login_screen()
+    st.stop()
+
+USER_ID = st.session_state["user_id"]
+USER_NAME = st.session_state["user_name"]
+
+# Header mit Login-Info + Logout
+col_hdr, col_logout = st.columns([3, 1])
+with col_hdr:
+    st.markdown(f"### 👋 Hallo, {USER_NAME}!")
+    st.caption("📚 LingoLab - Englischlern-App für Schüler der 6. Klasse")
+with col_logout:
+    st.write("")
+    if st.button("🚪 Abmelden", key="logout_btn"):
+        del st.session_state["user_id"]
+        del st.session_state["user_name"]
+        st.rerun()
 
 # Gemeinsame Auswahl der Vokabel-Bereiche (Quiz + Fehler finden)
 SCOPE_LABELS = {
@@ -904,6 +992,54 @@ with tab_score:
                     st.write(f"{date_str}: noch keine Fehlerjagd")
     elif status is not None:
         st.warning("Fehler beim Abrufen der Scorecard.")
+    
+    # ------------------------------------------------------------------
+    # Meine Daten löschen
+    # ------------------------------------------------------------------
+    st.markdown("---")
+    st.subheader("🗑️ Meine Daten")
+    st.caption("Zeigt, wie viele Daten du hast, und ermöglicht es, alle deine Daten zu löschen.")
+    
+    try:
+        status_data, data_overview = api_get(f"/user-data/{USER_ID}")
+        if status_data == 200:
+            d1, d2, d3 = st.columns(3)
+            with d1:
+                st.metric("🔤 Vokabeln", f"{data_overview['vocabulary']}")
+            with d2:
+                st.metric("📝 Geprüfte Sätze", f"{data_overview['sentences']}")
+            with d3:
+                st.metric("🕵️ Fehlerjagden", f"{data_overview['mistake_hunts']}")
+            
+            st.markdown("---")
+            if st.button(
+                "⚠️ Alle meine Daten löschen",
+                key="delete_all_data",
+                type="secondary"
+            ):
+                # Bestätigung
+                st.error("Sind wir sicher? ALL deine Daten (Vokabeln, Sätze, Punkte) werden gelöscht!")
+                c1, c2 = st.columns([1, 1])
+                with c1:
+                    if st.button("✅ Ja, wirklich löschen", key="confirm_delete"):
+                        try:
+                            resp = requests.delete(f"{BACKEND_URL}/users/{USER_ID}", timeout=10)
+                            if resp.status_code == 200:
+                                st.success("Alle deine Daten wurden gelöscht. Du kannst dich jetzt neu anmelden.")
+                                del st.session_state["user_id"]
+                                del st.session_state["user_name"]
+                                st.rerun()
+                            else:
+                                st.error(resp.json().get("detail", "Löschen nicht möglich."))
+                        except requests.exceptions.RequestException as e:
+                            st.error(f"Fehler: {str(e)}")
+                with c2:
+                    if st.button("❌ Abbrechen", key="cancel_delete"):
+                        st.rerun()
+        else:
+            st.warning("Daten-Übersicht konnte nicht geladen werden.")
+    except requests.exceptions.RequestException as e:
+        st.warning(f"Fehler: {str(e)}")
 
 
 # ----------------------------------------------------------------------
@@ -918,6 +1054,7 @@ Diese WebApp hilft dir beim Englischlernen durch:
 - Automatische Übungen zur Verbesserung
 - Vokabeltrainer mit Quiz und Satzbau-Übungen
 - **Vokabel-Verwaltung** (Liste, Suche, Import, Löschen)
-- „Fehler finden“-Spiel (Grammatik + Rechtschreibung)
+- „Fehler finden"-Spiel (Grammatik + Rechtschreibung)
 - Scorecard mit Tagesbestleistung und Rekord
+- **Eigene Datenschutzerklärung** — du kannst deine Daten jederzeit löschen
 """)

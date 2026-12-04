@@ -406,5 +406,33 @@ def delete_all_vocabulary(user_id):
     conn.close()
     return deleted
 
+def get_all_users():
+    """Gibt alle Benutzer zurück (id, name, created_at)"""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, name, created_at FROM users ORDER BY created_at DESC")
+    users = [dict(row) for row in cursor.fetchall()]
+    conn.close()
+    return users
+
+def delete_user(user_id):
+    """Löscht einen Benutzer und ALLE seine Daten (Vokabeln, Sätze, Fortschritt, Fehlerjagden)"""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("PRAGMA foreign_keys=ON")
+    
+    # Alle verknüpften Daten explizit löschen (Cascade ist im Schema nicht definiert)
+    cursor.execute("DELETE FROM vocabulary WHERE user_id = ?", (user_id,))
+    cursor.execute("DELETE FROM sentences WHERE user_id = ?", (user_id,))
+    cursor.execute("DELETE FROM progress WHERE user_id = ?", (user_id,))
+    cursor.execute("DELETE FROM mistake_hunts WHERE user_id = ?", (user_id,))
+    
+    # Benutzer selbst löschen
+    cursor.execute("DELETE FROM users WHERE id = ?", (user_id,))
+    deleted = cursor.rowcount
+    conn.commit()
+    conn.close()
+    return deleted > 0
+
 # Initialisiere die Datenbank beim Import
 init_database()
