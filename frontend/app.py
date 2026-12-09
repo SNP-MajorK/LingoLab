@@ -789,7 +789,7 @@ def hunt_interactive(hunt, user_id):
     # eingebettet werden (Klassen aus app.py greifen dort nicht).
     widget_css = """
     <style>
-    body { margin: 0; font-family: "Source Sans Pro", sans-serif; }
+    body { margin: 0; font-family: "Source Sans Pro", sans-serif; background: transparent; }
     .hunt-grid-js { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 0.4rem; }
     @media (max-width: 599px) {
         .hunt-grid-js { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 0.3rem; }
@@ -797,12 +797,13 @@ def hunt_interactive(hunt, user_id):
     .hunt-tile {
         position: relative; min-height: 48px; padding: 0.5rem 0.6rem 0.5rem 1.9rem;
         font-size: 0.95rem; font-weight: 600; text-align: center; border-radius: 10px;
-        background: #ffffff; color: #333333; border: 2px solid #dddddd; box-sizing: border-box;
+        background: #ffffff; color: #333333; border: 2px solid #e0e0e0; box-sizing: border-box;
         display: flex; align-items: center; justify-content: center; white-space: nowrap;
         overflow: hidden; text-overflow: ellipsis; cursor: pointer; user-select: none;
         -webkit-tap-highlight-color: transparent;
         transition: transform 0.08s, background 0.12s, border-color 0.12s;
     }
+    .hunt-tile:hover { border-color: #2563eb; background: #f0f7ff; }
     .hunt-tile:active { transform: scale(0.96); }
     .hunt-tile.selected { background: #dbeafe; border-color: #2563eb; color: #1e3a8a; }
     .hunt-tile .tile-num {
@@ -816,10 +817,10 @@ def hunt_interactive(hunt, user_id):
     widget_html = (
         widget_css
         + """<div id="hunt-app">
-    <div id="hunt-progress" style="font-weight:600;margin-bottom:0.5rem;"></div>
-    <div id="hunt-hint" style="color:#888;font-size:0.9rem;margin-bottom:1rem;"></div>
+    <div id="hunt-progress" style="font-weight:600;margin-bottom:0.5rem;color:#1f2937;"></div>
+    <div id="hunt-hint" style="color:#6b7280;font-size:0.9rem;margin-bottom:1rem;"></div>
     <div id="hunt-grid-container"></div>
-    <div id="hunt-sel-info" style="margin-top:0.5rem;color:#888;font-size:0.9rem;"></div>
+    <div id="hunt-sel-info" style="margin-top:0.5rem;color:#6b7280;font-size:0.9rem;"></div>
     <div id="hunt-actions" style="margin-top:1rem;display:flex;gap:0.5rem;flex-wrap:wrap;"></div>
     <div id="hunt-result" style="margin-top:1rem;"></div>
 </div>
