@@ -225,8 +225,13 @@ else:
     BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000")
 
 # URL, die der Browser direkt erreichen kann (für JS-fetch in der Fehlerjagd).
-# In Docker: der Browser liegt außerhalb der Container → immer localhost.
-HUNT_BACKEND_URL = os.getenv("HUNT_BACKEND_URL", "http://localhost:8000")
+# Im Docker-Container ist "localhost" falsch — der Browser liegt außerhalb.
+# Lösung: Backend-URL dynamisch aus dem aktuellen Window-Host ableiten.
+if os.getenv("DOCKER_ENV", "false") == "true":
+    # Fallback für Python-Code (nicht im Browser); JS leitet es zur Laufzeit ab
+    HUNT_BACKEND_URL = os.getenv("HUNT_BACKEND_URL", "")  # leer = dynamisch aus JS
+else:
+    HUNT_BACKEND_URL = os.getenv("HUNT_BACKEND_URL", "http://localhost:8000")
 
 # ----------------------------------------------------------------------
 # Login-System: Benutzer auswählen oder erstellen
@@ -770,7 +775,7 @@ def hunt_interactive(hunt, user_id):
 
     config = {
         "user_id": user_id,
-        "backend": HUNT_BACKEND_URL,
+        "backend": HUNT_BACKEND_URL,  # leer in Docker → JS leitet es dynamisch ab
         "sentences": sentences,
         "start_index": hunt["index"],
         "start_score": hunt.get("total_score", 0),
@@ -826,7 +831,9 @@ def hunt_interactive(hunt, user_id):
     var script = document.getElementById('hunt-config');
     if (!script) return;
     var CFG = JSON.parse(script.textContent);
-    var BACKEND = CFG.backend;
+    // Backend-URL: im Docker-Container ist "localhost" falsch.
+    // Der Browser liegt außerhalb → Port 8000 am aktuellen Host verwenden.
+    var BACKEND = CFG.backend || (window.location.protocol + '//' + window.location.hostname + ':8000');
     var USER_ID = CFG.user_id;
     var SENTENCES = CFG.sentences;
     var n = SENTENCES.length;

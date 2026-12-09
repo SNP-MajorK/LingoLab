@@ -68,6 +68,7 @@ Für JEDES der folgenden englischen Wörter erstellst du genau EINE "Fehler find
 Wichtige Regeln:
 - Jedes Fehlerwort aus "errors" muss exakt in der Schreibweise in "broken" vorkommen.
 - Kein zusätzlicher Fehler, keine Umlaute, keine Komplikationen — Niveau A2.
+- Schreibe KEINE Klammern, Sternchen oder Markierungen um Fehlerwörter. Alle Wörter stehen normal im Text; die Kennzeichnung der Fehler erfolgt ausschließlich über das "errors"-Feld.
 
 Gib NUR ein JSON-Objekt zurück, Schlüssel = das englische Wort. Beispiel:
 {{"apple": {{"correct": "I eat an apple for breakfast.", "broken": "I eats an apple for brekfast.", "errors": [{{"word": "eats", "correct": "eat", "type": "grammar"}}, {{"word": "brekfast", "correct": "breakfast", "type": "spelling"}}]}}}}
@@ -127,8 +128,20 @@ _LOCAL_TEMPLATES = [
 
 
 def _norm_token(token: str) -> str:
-    """Entfernt Satzzeichen am Wortende für den Abgleich (z. B. 'yesterdai.')."""
+    """Entfernt Satzzeichen und Markierungen am Wort für den Abgleich."""
+    token = re.sub(r"[\*\{\}\[\]\(\)_`~]", "", token)  # KI-Markierungen entfernen
     return re.sub(r"^[^A-Za-z']+|[^A-Za-z']+$", "", token).lower()
+
+
+def _strip_markdown(text: str) -> str:
+    """Entfernt Markdown-/KI-Markierungen aus einem Satz."""
+    text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)  # **fett**
+    text = re.sub(r"\*(.+?)\*", r"\1", text)      # *kursiv*
+    text = re.sub(r"__(.+?)__", r"\1", text)      # __fett__
+    text = re.sub(r"_(.+?)_", r"\1", text)        # _kursiv_
+    text = re.sub(r"~~(.+?)~~", r"\1", text)      # ~~durchgestrichen~~
+    text = re.sub(r"`(.+?)`", r"\1", text)        # `code`
+    return text.strip()
 
 
 def build_exercise(broken: str, errors: List[Dict]) -> Optional[Dict]:
@@ -145,6 +158,9 @@ def build_exercise(broken: str, errors: List[Dict]) -> Optional[Dict]:
     """
     if not broken or not isinstance(errors, list) or len(errors) != 2:
         return None
+
+    # KI-Antworten können Markdown-Markierungen enthalten — entfernen
+    broken = _strip_markdown(broken)
 
     tokens = broken.split()
     norm_tokens = [_norm_token(t) for t in tokens]
