@@ -777,16 +777,50 @@ def hunt_interactive(hunt, user_id):
     }
     config_json = json.dumps(config, ensure_ascii=False)
 
-    # Build HTML+JS - config as separate script tag to avoid f-string issues
-    html_js = """<div id="hunt-app">
+    # WICHTIG: st.markdown() entfernt <script>-Tags (DOMPurify-Sanitizing).
+    # Deshalb wird das Widget über st.components.v1.html() in ein iframe
+    # gerendert, wo JavaScript tatsächlich ausgeführt wird.
+    # Das iframe hat ein eigenes Dokument → das benötigte CSS muss hier
+    # eingebettet werden (Klassen aus app.py greifen dort nicht).
+    widget_css = """
+    <style>
+    body { margin: 0; font-family: "Source Sans Pro", sans-serif; }
+    .hunt-grid-js { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 0.4rem; }
+    @media (max-width: 599px) {
+        .hunt-grid-js { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 0.3rem; }
+    }
+    .hunt-tile {
+        position: relative; min-height: 48px; padding: 0.5rem 0.6rem 0.5rem 1.9rem;
+        font-size: 0.95rem; font-weight: 600; text-align: center; border-radius: 10px;
+        background: #ffffff; color: #333333; border: 2px solid #dddddd; box-sizing: border-box;
+        display: flex; align-items: center; justify-content: center; white-space: nowrap;
+        overflow: hidden; text-overflow: ellipsis; cursor: pointer; user-select: none;
+        -webkit-tap-highlight-color: transparent;
+        transition: transform 0.08s, background 0.12s, border-color 0.12s;
+    }
+    .hunt-tile:active { transform: scale(0.96); }
+    .hunt-tile.selected { background: #dbeafe; border-color: #2563eb; color: #1e3a8a; }
+    .hunt-tile .tile-num {
+        position: absolute; top: 2px; left: 4px; font-size: 0.6rem; font-weight: 700;
+        color: #888; background: rgba(128,128,128,0.12); border-radius: 4px; padding: 0 3px;
+        min-width: 14px; text-align: center; line-height: 1.3;
+    }
+    </style>
+    """
+
+    widget_html = (
+        widget_css
+        + """<div id="hunt-app">
     <div id="hunt-progress" style="font-weight:600;margin-bottom:0.5rem;"></div>
-    <div id="hunt-hint" style="color:var(--muted-foreground,#888);font-size:0.9rem;margin-bottom:1rem;"></div>
+    <div id="hunt-hint" style="color:#888;font-size:0.9rem;margin-bottom:1rem;"></div>
     <div id="hunt-grid-container"></div>
-    <div id="hunt-sel-info" style="margin-top:0.5rem;color:var(--muted-foreground,#888);font-size:0.9rem;"></div>
+    <div id="hunt-sel-info" style="margin-top:0.5rem;color:#888;font-size:0.9rem;"></div>
     <div id="hunt-actions" style="margin-top:1rem;display:flex;gap:0.5rem;flex-wrap:wrap;"></div>
     <div id="hunt-result" style="margin-top:1rem;"></div>
 </div>
-<script id="hunt-config" type="application/json">""" + config_json + """</script>
+<script id="hunt-config" type="application/json">"""
+        + config_json
+        + """</script>
 <script>
 (function() {
     var script = document.getElementById('hunt-config');
@@ -860,7 +894,7 @@ def hunt_interactive(hunt, user_id):
             info.style.color = '#2563eb';
         } else {
             info.textContent = 'Tippe auf Wörter, die du für falsch hältst';
-            info.style.color = 'var(--muted-foreground,#888)';
+            info.style.color = '#888';
         }
     }
 
@@ -925,7 +959,7 @@ def hunt_interactive(hunt, user_id):
             var info = perIndex[String(i)];
             var t = esc(tokens[i]);
             if (!info) {
-                html += '<div style="background:var(--card,#fff);border:1px solid var(--border,#ddd);' +
+                html += '<div style="background:#ffffff;border:1px solid #dddddd;' +
                     'border-radius:8px;padding:3px 8px;text-align:center;">' + t + '</div>';
             } else if (info.status === 'found') {
                 var emoji = info.type === 'grammar' ? '📗' : '✏️';
@@ -961,12 +995,12 @@ def hunt_interactive(hunt, user_id):
     function showFinal() {
         document.getElementById('hunt-actions').innerHTML = '';
         var finalDiv = document.createElement('div');
-        finalDiv.style.cssText = 'text-align:center;padding:1rem;background:var(--card,#fff);' +
+        finalDiv.style.cssText = 'text-align:center;padding:1rem;background:#ffffff;' +
             'border-radius:12px;margin-top:0.5rem;';
         finalDiv.innerHTML =
             '<div style="font-size:1.5rem;font-weight:700;margin-bottom:0.5rem;">🏆 Fehlerjagd beendet!</div>' +
             '<div style="font-size:1.2rem;">Gesamt: ' + totalScore + ' Punkte</div>' +
-            '<div style="margin-top:0.5rem;color:var(--muted-foreground,#888);">' +
+            '<div style="margin-top:0.5rem;color:#888;">' +
             'Drücke unten "Neue Fehlerjagd starten" für eine neue Runde.</div>';
         document.getElementById('hunt-result').appendChild(finalDiv);
     }
@@ -974,7 +1008,10 @@ def hunt_interactive(hunt, user_id):
     render();
 })();
 </script>"""
-    st.markdown(html_js, unsafe_allow_html=True)
+    )
+
+    # Höhe des iframes grob abschätzen (Satz-Kacheln + Buttons + Ergebnis)
+    st.components.v1.html(widget_html, height=520, scrolling=True)
 
 
 # ======================================================================
