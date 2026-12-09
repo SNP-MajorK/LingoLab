@@ -832,9 +832,19 @@ def hunt_interactive(hunt, user_id):
     var script = document.getElementById('hunt-config');
     if (!script) return;
     var CFG = JSON.parse(script.textContent);
-    // Backend-URL: im Docker-Container ist "localhost" falsch.
-    // Der Browser liegt außerhalb → Port 8000 am aktuellen Host verwenden.
-    var BACKEND = CFG.backend || (window.location.protocol + '//' + window.location.hostname + ':8000');
+    // Backend-URL ermitteln. Das Widget läuft in einem srcdoc-Iframe →
+    // window.location ist dort "about:srcdoc" und nutzlos.
+    // Stattdessen den Host der Streamlit-Oberseite (parent document) ableiten.
+    var BACKEND = CFG.backend;
+    if (!BACKEND) {
+        try {
+            var host = window.parent && window.parent.document && window.parent.document.location.hostname;
+            if (!host || host === '') host = window.location.hostname;
+            BACKEND = window.location.protocol + '//' + host + ':8000';
+        } catch (e) {
+            BACKEND = 'http://' + (window.location.hostname || 'localhost') + ':8000';
+        }
+    }
     var USER_ID = CFG.user_id;
     var SENTENCES = CFG.sentences;
     var n = SENTENCES.length;
