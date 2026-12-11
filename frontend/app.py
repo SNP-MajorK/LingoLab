@@ -213,16 +213,7 @@ st.markdown("""
     .stSelectbox > div > div > div { min-height: 48px !important; }
 }
 
-/* === Login-Screen: "Neuer Name" bündig zum Anmelden-Button === */
-/* Klasse wird per JS gesetzt (Streamlit 1.29 hat keine stabilen Widget-IDs).
-   Nur im Zwei-Spalten-Layout (>767px); bei schmalem Fenster stapelt Streamlit
-   die Spalten und das Feld liegt ohnehin direkt unter dem Button. */
-@media (min-width: 768px) {
-    [data-testid="column"]:has(.hunt-align-bottom) { display: flex !important; }
-    [data-testid="column"]:has(.hunt-align-bottom) > div { flex: 1 1 auto; }
-    [data-testid="column"]:has(.hunt-align-bottom) [data-testid="stVerticalBlockBorderWrapper"] > div { min-height: 100%; }
-    .hunt-align-bottom { margin-top: auto !important; }
-}
+
 
 /* === Verhindere horizontales Scrollen === */
 html, body, .stApp { overflow-x: hidden !important; }
@@ -310,27 +301,42 @@ def login_screen():
                         st.rerun()
     
     with col2:
-        # Kein Versatz mehr per st.write(): Label und Feld sitzen auf gleicher
-        # Höhe wie die Selectbox in der linken Spalte.
         new_name = st.text_input(
             "Neuer Name (für neues Profil):",
             key="login_new_name",
             placeholder="z. B. Anna"
         )
 
-    # Feld bündig unter den Anmelden-Button schieben (Spalten sind Flex-Container,
-    # Streamlit liefert dafür keine eingebaute Option).
+    # "Neuer Name" auf gleiche Höhe wie "Dein Name": beider Labels oben
+    # bündig (Abstand = Labelhöhe + Feldhöhe der Selectbox).
     st.components.v1.html(
         """<script>
         (function() {
             function align() {
                 try {
                     var d = window.parent.document;
+                    // Spalten gestapelt (schmales Fenster)? -> kein Eingriff noetig.
+                    var cols = d.querySelectorAll('[data-testid="column"]');
+                    if (cols.length === 2 &&
+                        Math.abs(cols[0].getBoundingClientRect().top -
+                                 cols[1].getBoundingClientRect().top) > 4) {
+                        return true;
+                    }
+                    var sel = d.querySelector('[data-testid="stSelectbox"]');
                     var inp = d.querySelector('input[aria-label^="Neuer Name"]');
-                    if (!inp) return false;
+                    if (!sel || !inp) return false;
                     var block = inp.closest('[data-testid="element-container"]') ||
                                 inp.closest('.stTextInput');
-                    if (block) block.classList.add('hunt-align-bottom');
+                    if (!block) return false;
+                    // Rerender: Restabstand aus breitem Layout zuerst zuruecksetzen.
+                    block.style.removeProperty('margin-top');
+                    // Beide Labels auf gleicher Hohe: Differenz der Block-Positionen.
+                    var selBlock = sel.closest('[data-testid="element-container"]') || sel;
+                    var diff = Math.round(selBlock.getBoundingClientRect().top -
+                                          block.getBoundingClientRect().top);
+                    if (diff !== 0) {
+                        block.style.setProperty('margin-top', diff + 'px', 'important');
+                    }
                     return true;
                 } catch (e) { return false; }
             }
@@ -341,6 +347,9 @@ def login_screen():
                     if (align() || ++tries > 20) clearInterval(t);
                 }, 250);
             }
+            // Fensterbreite kann sich aendern (Tablet drehen) -> dauerhaft
+            // nachjustieren; Streamlit tauscht das DOM bei jedem Rerender.
+            var t2 = setInterval(function() { try { align(); } catch (e) {} }, 700);
         })();
         </script>""",
         height=0,
