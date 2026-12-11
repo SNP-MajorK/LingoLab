@@ -879,18 +879,10 @@ def hunt_interactive(hunt, user_id):
         try {
             var host = window.parent && window.parent.document && window.parent.document.location.hostname;
             if (!host || host === '') host = window.location.hostname;
-            // Protokoll + Port der Streamlit-Oberseite übernehmen: Auf dem Pi
-            // läuft die App oft hinter einem Reverse-Proxy oder mit eigenen
-            // Ports — ein hartcodiertes ":8000" ist dann für das Tablet falsch.
-            var proto = 'http:';
-            var port = '8000';
-            try {
-                var ploc = window.parent.location;
-                if (ploc.protocol === 'https:') proto = 'https:';
-                var m = /:([0-9]+)$/.exec(ploc.host);
-                if (m) port = m[1];
-            } catch (e2) {}
-            BACKEND = proto + '//' + host + ':' + port;
+            // Standardfall: Backend auf demselben Rechner, aber NICHT blind
+            // denselben Port wie Streamlit übernehmen — dort käme sonst die
+            // Streamlit-HTML-Seite statt JSON zurück.
+            BACKEND = 'http://' + host + ':8000';
         } catch (e) {
             BACKEND = 'http://' + (window.location.hostname || 'localhost') + ':8000';
         }
@@ -990,7 +982,14 @@ def hunt_interactive(hunt, user_id):
                 errors: s.errors,
                 clicked: Array.from(selected).sort(function(a, b) { return a - b; })
             })
-        }).then(function(r) { return r.json(); })
+        }).then(function(r) {
+            var ct = (r.headers.get('content-type') || '').toLowerCase();
+            if (!r.ok || ct.indexOf('json') === -1) {
+                throw new Error('Backend antwortet nicht (HTTP ' + r.status +
+                    ' unter ' + BACKEND + '/mistake-hunt/check). Laeuft der Backend-Container auf Port 8000?');
+            }
+            return r.json();
+          })
           .then(function(result) {
               totalScore += (result.score || 0);
               renderResult(result);
