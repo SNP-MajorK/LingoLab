@@ -213,6 +213,18 @@ st.markdown("""
     .stSelectbox > div > div > div { min-height: 48px !important; }
 }
 
+/* === Login-Screen: rechtes Textfeld bündig unter den Anmelden-Button === */
+/* Klasse wird per JS gesetzt (Streamlit 1.29 hat keine stabilen Widget-IDs).
+   Die Spalte wird zum Flex-Container, damit margin-top:auto das Feld nach
+   unten auf Höhe des Anmelden-Buttons schiebt. */
+[data-testid="column"]:has(.hunt-align-bottom) { display: flex !important; }
+[data-testid="column"]:has(.hunt-align-bottom) > div { flex: 1 1 auto; }
+[data-testid="column"]:has(.hunt-align-bottom) [data-testid="stVerticalBlockBorderWrapper"] > div { min-height: 100%; }
+/* -10px gleicht den Streamlit-Zeilenabstand aus: Feldunterkante == Button-Unterkante */
+/* 16px gleicht den unteren Zeilenabstand von Streamlit aus:
+   Feldunterkante == Unterkante des Anmelden-Buttons. */
+.hunt-align-bottom { margin-top: auto !important; margin-bottom: 16px !important; }
+
 /* === Verhindere horizontales Scrollen === */
 html, body, .stApp { overflow-x: hidden !important; }
 </style>
@@ -299,14 +311,32 @@ def login_screen():
                         st.rerun()
     
     with col2:
-        st.write("")
-        st.write("")
+        # Kein Versatz mehr per st.write(): Label und Feld sitzen auf gleicher
+        # Höhe wie die Selectbox in der linken Spalte.
         new_name = st.text_input(
             "Neuer Name (für neues Profil):",
             key="login_new_name",
             placeholder="z. B. Anna"
         )
-    
+
+    # Feld bündig unter den Anmelden-Button schieben (Spalten sind Flex-Container,
+    # Streamlit liefert dafür keine eingebaute Option).
+    st.components.v1.html(
+        """<script>
+        (function() {
+            try {
+                var d = window.parent.document;
+                var inp = d.querySelector('input[aria-label^="Neuer Name"]');
+                if (!inp) return;
+                var block = inp.closest('[data-testid="element-container"]') ||
+                            inp.closest('.stTextInput');
+                if (block) block.classList.add('hunt-align-bottom');
+            } catch (e) {}
+        })();
+        </script>""",
+        height=0,
+    )
+
     st.markdown("---")
     st.caption("💡 Jeder Benutzer hat sein eigenes Vokabel- und Punktesystem.")
 
