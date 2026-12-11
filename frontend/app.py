@@ -48,12 +48,13 @@ st.markdown("""
 .stDownloadButton > button {
     min-height: 44px !important;
     font-size: 1rem !important;
-    padding: 0.6rem 1rem !important;
+    padding: 0.6rem 1.25rem !important;
+    width: auto !important;            /* Breite richtet sich nach dem Inhalt */
 }
 @media (max-width: 767px) {
     .stButton > button,
     .stDownloadButton > button {
-        width: 100% !important;        /* Full-Width auf Mobile */
+        width: 100% !important;        /* Full-Width auf Mobile (Touch) */
         margin-bottom: 0.5rem !important;
     }
 }
@@ -269,7 +270,7 @@ def login_screen():
             st.write("Noch keine Benutzer vorhanden.")
             selected = "🆕 Neuer Benutzer..."
         
-        if st.button("➡️ Anmelden", key="login_btn", use_container_width=True, type="primary"):
+        if st.button("➡️ Anmelden", key="login_btn", type="primary"):
             if selected == "🆕 Neuer Benutzer...":
                 new_name = st.session_state.get("login_new_name", "").strip()
                 if new_name:
@@ -481,7 +482,7 @@ with tab_vocab:
         vocab_german = st.text_input("Deutsche Übersetzung", placeholder="z. B. Apfel", key="vocab_ger")
     with col3:
         st.write("")  # Abstand zum Button
-        add_clicked = st.button("➕ Speichern", use_container_width=True, key="vocab_add")
+        add_clicked = st.button("➕ Speichern", key="vocab_add")
 
     if add_clicked:
         if vocab_english.strip() and vocab_german.strip():
@@ -574,7 +575,7 @@ with tab_vocab:
     with qc3:
         quiz_count = st.number_input("Anzahl Fragen", min_value=1, max_value=20, value=5, key="quiz_count")
 
-    if st.button("🚀 Quiz starten", key="quiz_start", use_container_width=True):
+    if st.button("🚀 Quiz starten", key="quiz_start"):
         with st.spinner("Quiz wird vorbereitet... (Beispielsätze werden ggf. per KI erstellt)"):
             try:
                 status, quiz_data = api_post(
@@ -761,6 +762,18 @@ def hunt_interactive(hunt, user_id):
     """
     import json
 
+    # Streamlit-Theme (Light/Dark) auslesen und an das iframe weitergeben:
+    # ein srcdoc-iframe erbt keine CSS-Variablen des Parent-Dokuments.
+    try:
+        from streamlit import config as _stcfg
+        _theme = {
+            "bg": _stcfg.get_option("theme.backgroundColor") or "#ffffff",
+            "card": _stcfg.get_option("theme.secondaryBackgroundColor") or "#f0f2f6",
+            "text": _stcfg.get_option("theme.textColor") or "#31333F",
+        }
+    except Exception:
+        _theme = {"bg": "#ffffff", "card": "#f0f2f6", "text": "#31333F"}
+
     sentences = [
         {
             "vocab_id": s["vocab_id"],
@@ -789,38 +802,67 @@ def hunt_interactive(hunt, user_id):
     # eingebettet werden (Klassen aus app.py greifen dort nicht).
     widget_css = """
     <style>
+    :root { color-scheme: light dark; }
     body { margin: 0; font-family: "Source Sans Pro", sans-serif; background: transparent; }
+    /* Streamlit-Theme-Variablen erben (iframe-Dokument bekommt sie vom Parent) */
+    #hunt-app {
+        --bg: var(--card, #ffffff);
+        --text: var(--text-color, var(--foreground, #1f2937));
+        --muted: var(--secondary-color, #6b7280);
+        --border: var(--border-color, #e0e0e0);
+    }
+    @media (prefers-color-scheme: dark) {
+        /* Fallback, falls Streamlit-Variablen fehlen */
+        #hunt-app:not(.st-themed) {
+            --bg: #262c3a; --text: #e6e6e6; --muted: #9ba3b4; --border: #3d4554;
+        }
+    }
+    /* Streamlit-Darkmode (Klasse .dark am Root, vom Parent erkannt) */
+    html.dark {
+        --background-color: #0e1117;
+        --card: #262c3a;
+        --text-color: #e6e6e6;
+        --secondary-color: #9ba3b4;
+        --border-color: #3d4554;
+    }
+    /* Streamlit-Theme-Variablen werden NICHT ins iframe durchgereicht —
+       der Parent liest sie aus und setzt sie als Inline-Variablen am Root. */
     .hunt-grid-js { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 0.4rem; }
     @media (max-width: 599px) {
         .hunt-grid-js { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 0.3rem; }
     }
     .hunt-tile {
-        position: relative; min-height: 48px; padding: 0.5rem 0.6rem 0.5rem 1.9rem;
+        min-height: 48px; padding: 0.5rem 0.75rem;
         font-size: 0.95rem; font-weight: 600; text-align: center; border-radius: 10px;
-        background: #ffffff; color: #333333; border: 2px solid #e0e0e0; box-sizing: border-box;
+        background: var(--bg); color: var(--text); border: 2px solid var(--border); box-sizing: border-box;
         display: flex; align-items: center; justify-content: center; white-space: nowrap;
         overflow: hidden; text-overflow: ellipsis; cursor: pointer; user-select: none;
         -webkit-tap-highlight-color: transparent;
         transition: transform 0.08s, background 0.12s, border-color 0.12s;
     }
-    .hunt-tile:hover { border-color: #2563eb; background: #f0f7ff; }
+    .hunt-tile:hover { border-color: #2563eb; }
     .hunt-tile:active { transform: scale(0.96); }
     .hunt-tile.selected { background: #dbeafe; border-color: #2563eb; color: #1e3a8a; }
-    .hunt-tile .tile-num {
-        position: absolute; top: 2px; left: 4px; font-size: 0.6rem; font-weight: 700;
-        color: #888; background: rgba(128,128,128,0.12); border-radius: 4px; padding: 0 3px;
-        min-width: 14px; text-align: center; line-height: 1.3;
-    }
     </style>
     """
 
+    # Theme-Inline-Variablen direkt ins iframe-Dokument schreiben: das Script
+    # im iframe übernimmt die tatsächlichen Parent-Farben (Light/Dark-Switch),
+    # diese Werte dienen als Fallback.
+    theme_vars = ("<style>:root{"
+                  "--background-color:" + _theme["bg"] + ";"
+                  "--card:" + _theme["card"] + ";"
+                  "--text-color:" + _theme["text"] + ";"
+                  "--secondary-color:rgba(128,128,128,0.6);"
+                  "--border-color:rgba(128,128,128,0.35);}</style>")
+
     widget_html = (
         widget_css
-        + """<div id="hunt-app">
-    <div id="hunt-progress" style="font-weight:600;margin-bottom:0.5rem;color:#1f2937;"></div>
-    <div id="hunt-hint" style="color:#6b7280;font-size:0.9rem;margin-bottom:1rem;"></div>
+        + """<div id="hunt-app" class="st-themed">
+    <div id="hunt-progress" style="font-weight:600;margin-bottom:0.5rem;color:var(--text, #1f2937);"></div>
+    <div id="hunt-hint" style="color:var(--muted, #6b7280);font-size:0.9rem;margin-bottom:1rem;"></div>
     <div id="hunt-grid-container"></div>
-    <div id="hunt-sel-info" style="margin-top:0.5rem;color:#6b7280;font-size:0.9rem;"></div>
+    <div id="hunt-sel-info" style="margin-top:0.5rem;color:var(--muted, #6b7280);font-size:0.9rem;"></div>
     <div id="hunt-actions" style="margin-top:1rem;display:flex;gap:0.5rem;flex-wrap:wrap;"></div>
     <div id="hunt-result" style="margin-top:1rem;"></div>
 </div>
@@ -832,15 +874,23 @@ def hunt_interactive(hunt, user_id):
     var script = document.getElementById('hunt-config');
     if (!script) return;
     var CFG = JSON.parse(script.textContent);
-    // Backend-URL ermitteln. Das Widget läuft in einem srcdoc-Iframe →
-    // window.location ist dort "about:srcdoc" und nutzlos.
-    // Stattdessen den Host der Streamlit-Oberseite (parent document) ableiten.
     var BACKEND = CFG.backend;
     if (!BACKEND) {
         try {
             var host = window.parent && window.parent.document && window.parent.document.location.hostname;
             if (!host || host === '') host = window.location.hostname;
-            BACKEND = window.location.protocol + '//' + host + ':8000';
+            // Protokoll + Port der Streamlit-Oberseite übernehmen: Auf dem Pi
+            // läuft die App oft hinter einem Reverse-Proxy oder mit eigenen
+            // Ports — ein hartcodiertes ":8000" ist dann für das Tablet falsch.
+            var proto = 'http:';
+            var port = '8000';
+            try {
+                var ploc = window.parent.location;
+                if (ploc.protocol === 'https:') proto = 'https:';
+                var m = /:([0-9]+)$/.exec(ploc.host);
+                if (m) port = m[1];
+            } catch (e2) {}
+            BACKEND = proto + '//' + host + ':' + port;
         } catch (e) {
             BACKEND = 'http://' + (window.location.hostname || 'localhost') + ':8000';
         }
@@ -871,7 +921,6 @@ def hunt_interactive(hunt, user_id):
         var gridHtml = '<div class="hunt-grid-js">';
         for (var i = 0; i < tokens.length; i++) {
             gridHtml += '<div class="hunt-tile" data-idx="' + i + '">' +
-                '<span class="tile-num">' + (i + 1) + '</span>' +
                 esc(tokens[i]) + '</div>';
         }
         gridHtml += '</div>';
@@ -977,8 +1026,8 @@ def hunt_interactive(hunt, user_id):
             var info = perIndex[String(i)];
             var t = esc(tokens[i]);
             if (!info) {
-                html += '<div style="background:#ffffff;border:1px solid #dddddd;' +
-                    'border-radius:8px;padding:3px 8px;text-align:center;">' + t + '</div>';
+                html += '<div style="background:var(--bg, #ffffff);border:1px solid var(--border, #dddddd);' +
+                    'color:var(--text, #333);border-radius:8px;padding:3px 8px;text-align:center;">' + t + '</div>';
             } else if (info.status === 'found') {
                 var emoji = info.type === 'grammar' ? '📗' : '✏️';
                 html += '<div style="background:#d1fae5;color:#065f46;border:1px solid #065f46;' +
@@ -1013,12 +1062,12 @@ def hunt_interactive(hunt, user_id):
     function showFinal() {
         document.getElementById('hunt-actions').innerHTML = '';
         var finalDiv = document.createElement('div');
-        finalDiv.style.cssText = 'text-align:center;padding:1rem;background:#ffffff;' +
-            'border-radius:12px;margin-top:0.5rem;';
+        finalDiv.style.cssText = 'text-align:center;padding:1rem;background:var(--bg, #ffffff);' +
+            'color:var(--text, #333);border-radius:12px;margin-top:0.5rem;';
         finalDiv.innerHTML =
             '<div style="font-size:1.5rem;font-weight:700;margin-bottom:0.5rem;">🏆 Fehlerjagd beendet!</div>' +
             '<div style="font-size:1.2rem;">Gesamt: ' + totalScore + ' Punkte</div>' +
-            '<div style="margin-top:0.5rem;color:#888;">' +
+            '<div style="margin-top:0.5rem;color:var(--muted, #888);">' +
             'Drücke unten "Neue Fehlerjagd starten" für eine neue Runde.</div>';
         document.getElementById('hunt-result').appendChild(finalDiv);
     }
@@ -1028,8 +1077,73 @@ def hunt_interactive(hunt, user_id):
 </script>"""
     )
 
+    # Theme-Durchreichung: Streamlit-Theme-Variablen als Inline-Stil auf das
+    # iframe-Dokument setzen (srcdoc-iframes erben keine Parent-Variablen).
+    theme_inject = """
+<script>
+(function() {
+    // Streamlit (1.29) setzt Light/Dark nicht als CSS-Variablen, sondern direkt
+    // als computed backgroundColor/Farbe auf .stApp bzw. den Textcontainern.
+    // Diese Werte lesen wir aus dem Parent und setzen sie im iframe als
+    // CSS-Variablen (--card, --text-color), die das Widget-CSS verwendet.
+    function lum(c) {
+        var m = c.match(/\\d+/g);
+        if (!m || m.length < 3) return null;
+        return 0.299*m[0] + 0.587*m[1] + 0.114*m[2];
+    }
+    function apply() {
+        try {
+            var pd = window.parent.document;
+            // Hintergrund: hellster Container von .stApp (Streamlit legt die
+            // Theme-Farbe je nach Version auf body, .stApp oder Content-Boxen)
+            var stApp = pd.querySelector('.stApp') || pd.body;
+            var cands = [pd.body, stApp];
+            cands.push.apply(cands, stApp.querySelectorAll('[data-testid="stMain"], section.main, .main, [data-testid="stVerticalBlock"]'));
+            var best = null, bestLum = -1, bgm = null;
+            for (var i = 0; i < cands.length; i++) {
+                var cs = getComputedStyle(cands[i]).backgroundColor;
+                var L = lum(cs);
+                if (L === null) continue;
+                // transparentes rgb(0,0,0,0) überspringen
+                var mm = cs.match(/\\d+/g);
+                if (!mm || mm.length >= 4 && mm[3] === '0') continue;
+                if (L > bestLum) { bestLum = L; best = cs; bgm = mm; }
+            }
+            if (!best) return;
+            // Textfarbe: ein sichtbarer Textcontainer im Parent
+            var fg = "";
+            var tel = pd.querySelectorAll('[data-testid="stMarkdownContainer"] p, .stMarkdown p, [data-testid="stCaptionContainer"], label');
+            for (var j = 0; j < tel.length; j++) {
+                var c = getComputedStyle(tel[j]).color;
+                if (lum(c) !== null) { fg = c; break; }
+            }
+            var root = document.documentElement.style;
+            if (bestLum < 128) {
+                // dunkles Theme: Kacheln etwas heller als der Hintergrund
+                root.setProperty('--card', 'rgb(' + Math.min(255, +bgm[0]+20) + ',' + Math.min(255, +bgm[1]+23) + ',' + Math.min(255, +bgm[2]+33) + ')');
+                root.setProperty('--text-color', fg || '#e6e6e6');
+                root.setProperty('--secondary-color', 'rgba(160,170,190,0.85)');
+                root.setProperty('--border-color', 'rgba(120,130,150,0.45)');
+            } else {
+                root.setProperty('--card', best);
+                root.setProperty('--text-color', fg || '#31333F');
+                root.setProperty('--secondary-color', 'rgba(128,128,128,0.6)');
+                root.setProperty('--border-color', 'rgba(128,128,128,0.35)');
+            }
+        } catch (e) {}
+    }
+    apply();
+    setTimeout(apply, 300);
+    try {
+        new MutationObserver(apply).observe(window.parent.document.body,
+            {attributes: true, attributeFilter: ['class', 'style']});
+    } catch (e) {}
+})();
+</script>
+"""
+
     # Höhe des iframes grob abschätzen (Satz-Kacheln + Buttons + Ergebnis)
-    st.components.v1.html(widget_html, height=520, scrolling=True)
+    st.components.v1.html(theme_vars + theme_inject + widget_html, height=520, scrolling=True)
 
 
 # ======================================================================
@@ -1060,7 +1174,7 @@ Tippe auf die Wörter, die du für falsch hältst, und drücke dann auf **Prüfe
     with hc3:
         st.write("")
         hunt_start_clicked = st.button(
-            "🔍 Fehlerjagd starten", use_container_width=True, key="hunt_start"
+            "🔍 Fehlerjagd starten", key="hunt_start"
         )
 
     if hunt_start_clicked:
@@ -1096,7 +1210,7 @@ Tippe auf die Wörter, die du für falsch hältst, und drücke dann auf **Prüfe
         st.markdown("---")
         hunt_interactive(hunt, USER_ID)
 
-        if st.button("🔄 Neue Fehlerjagd starten", key="hunt_again", use_container_width=True):
+        if st.button("🔄 Neue Fehlerjagd starten", key="hunt_again"):
             del st.session_state["hunt"]
             st.rerun()
 

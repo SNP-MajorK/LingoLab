@@ -3,6 +3,8 @@ import os
 
 # Füge das Projektverzeichnis zum Python-Pfad hinzu
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# ai/ und database/ liegen im Projekt-Root (eine Ebene über backend/)
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -374,7 +376,17 @@ async def start_mistake_hunt(request: MistakeHuntRequest):
         )
 
     count = min(count, len(words))
-    selected = random.sample(words, count)
+    # Vorzugsweise Wörter, für die ein echtes Satz-Template passt (sinnvolle
+    # Alltagssätze); der Generik-Fallback ("I like the eight") kommt erst am
+    # Ende zum Zug.
+    from ai.mistake_sentences import _template_fits as _fits, _LOCAL_TEMPLATES
+
+    def _has_template(word: str) -> bool:
+        return any(_fits(t, word) for t in _LOCAL_TEMPLATES)
+
+    preferred = [w for w in words if _has_template(w.get("english_word", ""))]
+    pool = preferred if len(preferred) >= count else words
+    selected = random.sample(pool, count)
 
     try:
         exercises = generate_mistake_sentences(selected)

@@ -68,6 +68,10 @@ Für JEDES der folgenden englischen Wörter erstellst du genau EINE "Fehler find
 Wichtige Regeln:
 - Jedes Fehlerwort aus "errors" muss exakt in der Schreibweise in "broken" vorkommen.
 - Kein zusätzlicher Fehler, keine Umlaute, keine Komplikationen — Niveau A2.
+- Der Satz muss ein SINNVOLLER englischer Alltagssatz sein, den ein Kind versteht.
+  Das Vokabelwort muss grammatisch korrekt eingebaut sein (Artikel beachten:
+  "a water" und "a hot" sind falsch; Unzählbares wie water/money/music und
+  Adjektive wie hot/cold ohne "a" verwenden).
 - Schreibe KEINE Klammern, Sternchen oder Markierungen um Fehlerwörter. Alle Wörter stehen normal im Text; die Kennzeichnung der Fehler erfolgt ausschließlich über das "errors"-Feld.
 
 Gib NUR ein JSON-Objekt zurück, Schlüssel = das englische Wort. Beispiel:
@@ -85,6 +89,7 @@ Wörter:
 
 _LOCAL_TEMPLATES = [
     {
+        # Nur Wörter (keine Zahl/kein Pronomen), damit "a" immer passt.
         "broken": "I {goes} to school and eat the {w} at {brekfast}.",
         "correct": "I go to school and eat the {w} at breakfast.",
         "errors": [
@@ -93,14 +98,16 @@ _LOCAL_TEMPLATES = [
         ],
     },
     {
-        "broken": "She {have} a {w} in her {backpak}.",
-        "correct": "She has a {w} in her backpack.",
+        # Singular-Zählbares, das in einen Rucksack passt.
+        "broken": "There {have} a {w} in her {backpak}.",
+        "correct": "There is a {w} in her backpack.",
         "errors": [
             {"word": "have", "correct": "has", "type": "grammar"},
             {"word": "backpak", "correct": "backpack", "type": "spelling"},
         ],
     },
     {
+        # Nur Wörter (keine Zahl/kein Pronomen), damit "a" immer passt.
         "broken": "My {broder} play with the {w} in the {gardin}.",
         "correct": "My brother plays with the {w} in the garden.",
         "errors": [
@@ -109,14 +116,17 @@ _LOCAL_TEMPLATES = [
         ],
     },
     {
-        "broken": "We {go} to the {w} store {yesterdai}.",
-        "correct": "We went to the {w} store yesterday.",
+        # Nur Tiere — Tierhandlung.
+        "broken": "We {goes} to the pet store and buy a {w} {yesterdai}.",
+        "correct": "We went to the pet store and bought a {w} yesterday.",
         "errors": [
-            {"word": "go", "correct": "went", "type": "grammar"},
+            {"word": "goes", "correct": "went", "type": "grammar"},
+            {"word": "buy", "correct": "bought", "type": "grammar"},
             {"word": "yesterdai", "correct": "yesterday", "type": "spelling"},
         ],
     },
     {
+        # Nur Wörter (keine Zahl/kein Pronomen), damit "a" immer passt.
         "broken": "The {w} {are} under the {desck} at school.",
         "correct": "The {w} is under the desk at school.",
         "errors": [
@@ -125,6 +135,487 @@ _LOCAL_TEMPLATES = [
         ],
     },
 ]
+
+# Adjektive/Unzählbares, die nicht mit "a" stehen ("a water", "a hot") —
+# und alles, was semantisch nicht zu "eat the ..." oder "play with the ..." passt.
+_NONCOUNT_OR_ADJ = {
+    "water", "milk", "juice", "tea", "coffee", "bread", "butter", "cheese",
+    "rice", "meat", "fish", "money", "music", "homework", "housework",
+    "weather", "hair", "makeup", "hot", "cold", "big", "small", "good",
+    "bad", "new", "old", "happy", "sad", "fast", "slow", "easy",
+    "difficult", "beautiful", "cool", "nice", "fun", "interesting",
+    "boring", "great", "fine", "okay", "clean", "dirty", "long", "short",
+    "young", "strong", "weak", "right", "wrong", "early", "late", "busy",
+    "hungry", "thirsty", "tired", "ill", "sick", "sleepy", "angry", "afraid",
+    "high", "low", "tall", "fat", "thin", "heavy", "light", "ugly", "pretty",
+    "warm", "cool", "dry", "wet", "dark", "bright", "quiet", "loud", "sweet",
+    "sour", "bitter", "favourite", "favorite",
+}
+
+# Unzählbares (Getränke/Essen) — passt in "There is some ...".
+_UNCOUNTABLE = {"water", "milk", "juice", "tea", "coffee", "bread", "butter",
+                "cheese", "rice", "meat", "fish", "money", "music",
+                "homework", "housework", "weather", "hair", "makeup"}
+
+# Farben: nie Subjekt ("the red is under the desk"), als Essen ok ("an orange")
+_COLORS = {"red", "blue", "green", "yellow", "black", "white", "pink",
+           "purple", "brown", "grey", "gray"}
+
+# Verben (Grundform): in keinem Satzbaustein als Nomen sinnvoll ("eat the run").
+_VERBS = {
+    "run", "runs", "jump", "jumps", "swim", "swims", "play", "plays",
+    "read", "reads", "write", "writes", "sing", "sings", "dance", "dances",
+    "eat", "eats", "drink", "drinks", "sleep", "sleeps", "walk", "walks",
+    "ride", "rides", "fly", "flies", "draw", "draws", "cook", "cooks",
+    "clean", "cleans", "wash", "washes", "talk", "talks", "listen", "listens",
+    "learn", "learns", "work", "works", "shop", "shops", "skate", "skates",
+    "ski", "skis", "climb", "climbs", "kick", "kicks", "catch", "catches",
+    "throw", "throws", "sleep in", "get up", "wake up", "brush", "brushes",
+    "have", "has", "be", "am", "is", "are", "do", "does", "go", "goes",
+    "come", "comes", "take", "takes", "give", "gives", "make", "makes",
+    "say", "says", "tell", "tells", "ask", "asks", "answer", "answers",
+    "help", "helps", "open", "opens", "close", "closes", "turn", "turns",
+    "sit", "sits", "stand", "stands", "wait", "waits", "call", "calls",
+    "count", "counts", "spell", "spells", "translate", "translates",
+    # aus der 6.-Klasse-Liste als Verb gebraucht:
+    "like", "likes", "love", "loves", "hate", "hates", "want", "wants",
+    "drive", "drives", "stop", "stops", "look", "looks", "see", "sees",
+    "hear", "hears", "speak", "speaks", "paint", "paints", "buy", "buys",
+    "sell", "sells", "put", "puts", "get", "gets", "find", "finds",
+    "lose", "loses", "keep", "keeps", "fix", "fixes", "start", "starts",
+    "finish", "finishes", "begin", "begins", "end", "ends", "break", "breaks",
+    "close", "closes", "open", "opens", "turn", "turns", "wear", "wears",
+}
+
+# Zahlen/Orte/Kleidung/Uhrzeiten: in keinem der Satzbausteine sinnvoll.
+_OBVIOUSLY_ODD = {
+    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+    "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "twenty",
+    "thirty", "forty", "fifty", "hundred", "first", "second", "third",
+    "home", "house", "school", "street", "road", "way", "garden", "park",
+    "bedroom", "kitchen", "bathroom", "classroom", "library", "station",
+    "shirt", "t-shirt", "tshirt", "trousers", "pants", "jeans", "shorts",
+    "shoes", "shoe", "socks", "sock", "jacket", "coat", "dress", "skirt",
+    "hat", "cap", "scarf", "gloves", "suit", "uniform", "pyjamas",
+    "o'clock", "time", "morning", "noon", "afternoon", "evening", "night",
+    "midnight", "today", "tomorrow", "yesterday", "week", "month", "year",
+    "monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
+    "sunday", "january", "february", "march", "april", "june", "july",
+    "august", "september", "october", "november", "december",
+    "spring", "summer", "autumn", "winter", "season",
+    # Präpositionen, Konjunktionen und Abstraktes — kein zählbarer Gegenstand:
+    "on", "in", "under", "over", "between", "next to", "behind", "near",
+    "far", "at", "by", "with", "without", "for", "from", "to", "of", "and",
+    "but", "or", "because", "so", "if", "then", "now", "here", "there",
+    "left", "right", "straight", "may", "must", "can", "will", "shall",
+    "hour", "minute", "number", "colour", "color", "way", "break", "end",
+    "start", "finish", "begin", "time", "schwer",
+    # Zahlen: kein Gegenstand für Rucksack/Schreibtisch.
+    "one","two","three","four","five","six","seven","eight","nine","ten",
+    "eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen",
+    "eighteen","nineteen","twenty","thirty","forty","fifty","hundred",
+    # Wetterwörter und Zustände (sind teils auch Adjektive).
+    "rainy","sunny","cloudy","windy","snowy","foggy","stormy","closed",
+    "in front of", "opposite", "across from", "near to", "into", "onto",
+    # Mahlzeiten: weder "a breakfast in her backpack" noch "eat the breakfast".
+    "breakfast", "lunch", "dinner",
+}
+
+# Nur Essbares/Trinkbares passt in "eat the {w}".
+_EATABLE = _NONCOUNT_OR_ADJ | {
+    # Tiere, die Nutztiere sind und nicht als Streicheltier durchgehen:
+    "cow", "sheep", "pig", "duck", "chicken",
+    "apple", "apples", "banana", "bananas", "egg", "eggs", "cake", "cookie",
+    "cookies", "sandwich", "sandwiches", "pizza", "pasta", "soup", "salad",
+    "ice cream", "breakfast", "lunch", "dinner", "food", "fruit", "vegetable",
+    "vegetables", "tomato", "potato", "carrot", "carrots", "chicken",
+    "pancake", "pancakes", "waffle", "waffles", "cereal", "yogurt",
+    "chocolate", "sweet", "sweets", "candy", "candies", "popcorn", "crisps",
+    "chips", "nut", "nuts", "grapes", "pear", "pears", "peach", "peaches",
+    "strawberry", "strawberries", "lemon", "lemons", "muffin", "muffins",
+}
+
+# "play with the ..." ist wörtlich gemeint: nur Spielzeug/Tiere.
+_PLAYABLE = {
+    "ball", "balls", "doll", "dolls", "toy", "toys", "game", "games",
+    "bike", "bicycle", "car", "cars", "train", "trains", "plane", "planes",
+    "robot", "robots", "puppet", "puppets", "bear", "teddy bear", "kitten",
+    "cat", "cats", "dog", "dogs", "puppy", "puppies", "rabbit", "rabbits",
+    "horse", "horses", "monkey", "monkeys", "elephant", "elephants",
+    "watch", "clock", "skateboard", "kite", "kites", "balloon", "balloons",
+    "puzzle", "puzzles", "card", "cards", "football", "basketball", "tennis",
+    "computer", "tablet", "phone", "mobile phone", "drum", "guitar", "piano",
+    "scooter", "marbles", "lego", "blocks", "crayon", "crayons", "bike helmet",
+    # Uhr und Lampe sind in der Vokabelliste, aber kein Spielzeug:
+}
+_PLAYABLE.discard("clock")
+
+
+# Verben mit unregelmäßiger 3. Person ("does"): greifen im Generik-Fallback.
+_IRREGULAR_DOES = {"have", "has", "be", "am", "is", "are"}
+
+# Tiere für die Tierhandlungs-Vorlage.
+_ANIMALS = {"dog", "cat", "fish", "bird", "hamster", "rabbit", "mouse",
+            "guinea pig", "turtle", "lizard", "snake", "parrot", "pony",
+            "horse", "gecko", "hermit crab"}
+
+# Dinge, die zu groß/zu fest sind für "a {w} in her backpack" oder
+# "the {w} is under the desk" (Gebäude, Räume, Orte, Natur, Himmelskörper).
+_BIG_THINGS = {
+    "house", "home", "school", "classroom", "bedroom", "kitchen", "bathroom",
+    "living room", "room", "garden", "park", "farm", "zoo", "street", "road",
+    "library", "station", "shop", "village", "city", "town", "country",
+    "table", "chair", "bed", "door", "window", "wall", "floor", "roof",
+    "desk", "tree", "grass", "sun", "moon", "star", "sky", "cloud", "rain",
+    "snow", "wind", "sea", "lake", "river", "mountain", "hill", "field",
+    "car", "bus", "lorry", "truck", "bike", "bicycle", "motorbike", "plane",
+    "ship", "boat", "train",
+}
+
+# Kategorien für den Generik-Fallback: Wortart → Satzmuster.
+_ADJECTIVES = {"hot", "cold", "warm", "cool", "big", "small", "long", "short",
+               "high", "low", "tall", "fat", "thin", "heavy", "light", "old",
+               "young", "new", "good", "bad", "beautiful", "ugly", "clean",
+               "dirty", "easy", "difficult", "schwer", "right", "wrong",
+               "open", "closed", "hungry", "thirsty", "tired", "happy", "sad",
+               "nice", "fun", "great", "fine", "okay", "interesting", "boring",
+               "early", "late", "busy", "strong", "weak", "pretty", "sweet"}
+
+# Unzählbares (Getränke, Lebensmittel): "some {w}", nie "a {w}".
+_UNCOUNTABLE = {"bread", "cheese", "milk", "water", "juice", "tea", "coffee",
+                "butter", "jam", "meat", "rice", "soup", "salad", "food",
+                "sugar", "salt", "flour", "honey", "chocolate", "cereal"}
+_DRINKS = {"milk", "water", "juice", "tea", "coffee", "lemonade", "soup"}
+
+# Orte: "go to the {w}", nie als Gegenstand.
+_PLACES = {"house", "home", "school", "classroom", "bedroom", "kitchen",
+           "bathroom", "living room", "room", "garden", "park", "farm", "zoo",
+           "street", "road", "library", "station", "shop", "village", "city",
+           "town", "country"}
+
+# Satzmuster für den Rest der Wortarten (Möbel, Wetter, Präpositionen, Zeit).
+_WEATHER_ADJ = {"sunny", "rainy", "windy", "cloudy", "stormy", "foggy",
+                "snowy"}
+
+# Himmelskörper/Luft: eigene Sätze, kein "when it is {w}".
+_SKY = {"sun", "moon", "star", "sky", "cloud"}
+
+_WEATHER_NOUN = {"rain", "snow", "wind", "ice", "fog"}
+
+_PREPS = {"on", "in", "under", "over", "between", "next to", "behind",
+          "in front of", "near"}
+
+_DIRECTION = {"far", "left", "right", "straight", "up", "down", "through",
+              "across", "along"}
+
+_TIMEWORDS = {"now", "hour", "minute", "second", "time", "noon", "midnight",
+              "breakfast", "lunch", "dinner", "may", "number", "colour",
+              "color", "way"}
+
+_FURNITURE = {"door", "window", "wall", "floor", "roof", "bed", "chair",
+              "table", "desk", "lamp", "sofa", "carpet", "curtain", "shelf",
+              "picture", "mirror", "wardrobe", "cupboard"}
+
+_NATURE = {"tree", "grass", "flower", "leaf", "leaves", "stone", "rock",
+           "hill", "lake", "sea", "river", "beach", "forest", "wood"}
+
+_DAYS = {"monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
+         "sunday"}
+
+_TIMES_MONTHS = {"january", "february", "march", "april", "may", "june",
+                 "july", "august", "september", "october", "november",
+                 "december", "spring", "summer", "autumn", "winter"}
+
+_NUMBERS = {"one", "two", "three", "four", "five", "six", "seven", "eight",
+            "nine", "ten", "eleven", "twelve", "thirteen", "fourteen",
+            "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+            "twenty", "thirty", "forty", "fifty", "hundred", "first", "third"}
+
+_TIMES = {"monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
+          "sunday", "january", "february", "march", "april", "june", "july",
+          "august", "september", "october", "november", "december",
+          "morning", "afternoon", "evening", "night", "today", "tomorrow",
+          "yesterday", "spring", "summer", "autumn", "winter"}
+
+# Große/lebende Dinge, die aber noch unter einen Schreibtisch oder in einen
+# Rucksack passen (Tiere) — für das Unter-dem-Schreibtisch-Template erlaubt.
+_UNDER_DESK_OK = {"cat", "cats", "dog", "dogs", "mouse", "bird", "fish",
+                  "rabbit", "hamster", "snake", "lizard", "turtle", "frog",
+                  "horse", "cow", "sheep", "pig", "duck", "chicken", "hen",
+                  "goat", "donkey", "pony"}
+
+# Personen: in keinem Satzbaustein als "the/some {w}"-Objekt sinnvoll.
+_PEOPLE = {"sister", "brother", "mother", "father", "mum", "mom", "dad",
+           "parents", "teacher", "friend", "friends", "boy", "girl", "baby",
+           "children", "people", "man", "woman", "family", "grandma",
+           "grandpa", "aunt", "uncle", "cousin", "sisters", "brothers",
+           "pupil", "pupils", "student", "students", "grandmother",
+           "grandfather", "children", "kids", "neighbour", "neighbor"}
+
+
+def _template_fits(tpl: Dict, word: str) -> bool:
+    """Ein Template passt nur, wenn das Vokabelwort dort grammatisch UND
+    inhaltlich sinnvoll steht (kein 'eat the water', kein 'play with the money')."""
+    w = word.lower().strip()
+    if "{w}" not in tpl["correct"]:
+        return True
+    if w in _OBVIOUSLY_ODD or w in _VERBS:
+        return False
+    correct = tpl["correct"]
+    needs_a = " a {w}" in correct
+    # Alles, was nicht physisch als kleiner Gegenstand taugt (Gebäude, Orte,
+    # Möbel, Natur), passt weder in "a {w} in her backpack" noch in
+    # "the {w} is under the desk".
+    if w in _BIG_THINGS and w not in _UNDER_DESK_OK:
+        return False
+    if needs_a and (w in _NONCOUNT_OR_ADJ or w.endswith("ing")):
+        return False
+    # Plural-Wörter ("shoes") passen nicht in Singular-Artikel-Sätze.
+    if needs_a and w.endswith("s") and not w.endswith(("ss", "us")):
+        return False
+    # Inhalts-Check: Essbares ins Ess-Template, Spielbares ins Spiel-Template.
+    if "eat the {w}" in correct:
+        return w in _EATABLE - _NONCOUNT_OR_ADJ
+    if "plays with the {w}" in correct:
+        return w in _PLAYABLE
+    # Tierhandlung-Vorlage: nur Tiere (Singular, damit "a" passt)
+    if "pet store" in correct:
+        return w in _ANIMALS and not w.endswith("s")
+    # "The {w} is/are under the desk": nur Dinge, die dort liegen können —
+    # kein Essen, keine Personen, keine Orte, keine Adjektive.
+    if "The {w} is under" in correct:
+        # Singular-Zählbares, das unter einen Schreibtisch passt.
+        return (w not in _EATABLE and w not in _NONCOUNT_OR_ADJ
+                and w not in _COLORS and w not in _OBVIOUSLY_ODD
+                and w not in _VERBS and w not in _PEOPLE
+                and not w.endswith("ing")
+                and w not in {"desk", "bike", "skateboard", "scooter"})
+    # Plural-Wörter ("shoes") vertragen das Unter-dem-Schreibtisch-Template:
+    # dort ist "The shoes are under the desk" sogar die korrekte Form.
+    if w.endswith("s") and not w.endswith(("ss", "us")):
+        return (w in _EATABLE or w in _PLAYABLE)
+    # Das Unter-dem-Schreibtisch-Template beugt vor ("The cat are" -> "is"),
+    # deshalb darf hier nur ein Singular-Wort stehen.
+    if "{are}" in tpl["broken"]:
+        return False
+    # "There is some {w} in her backpack": nur kleine Dinge, die in einen
+    # Rucksack passen (kein Gebäude, keine Orte, keine Verben).
+    # "There is a {w} in her backpack": Singular-Zählbares, klein genug für
+    # einen Rucksack (kein Gebäude/Ort/Möbel, keine Person, kein Verb).
+    if "There is a {w}" in correct:
+        return (w not in _NONCOUNT_OR_ADJ and w not in _COLORS
+                and w not in _OBVIOUSLY_ODD and w not in _VERBS
+                and w not in _PEOPLE and not w.endswith("ing")
+                and w not in {"desk", "bike", "skateboard", "scooter"})
+    return True
+
+
+def _generic_exercise(word: str) -> Optional[Dict]:
+    """Universell gültiger Satz für Wörter, in keine Vorlage sie passen."""
+    w = word.lower().strip()
+    # "does" vor "have"/"be" würde den Sinn zerstören -> "do" als Korrektur
+    fix = "do" if w in _IRREGULAR_DOES else "does"
+
+    variants = []
+    if w in _VERBS:
+        # Verben: als Tätigkeitswort einsetzen ("I drive to school every dai").
+        verb = word
+        third = verb + "s" if not verb.endswith(("s", "o", "ch", "sh", "x")) else verb + "es"
+        variants += [
+            (f"I {verb} to school evry dai.",
+             f"I {verb} to school every day.",
+             [("evry", "every", "spelling"), ("dai", "day", "spelling")]),
+            (f"She {third} to school evry dai and she is never late.",
+             f"She {third} to school every day and she is never late.",
+             [("evry", "every", "spelling"), ("dai", "day", "spelling")]),
+        ]
+        if verb.lower() == "like":
+            # "I like to school" ist Unsinn — für "like" nur das 2. Muster.
+            variants = variants[1:]
+    elif w in _PEOPLE:
+        him = "her" if w in {"mother", "mum", "mom", "grandmother", "aunt",
+                             "sister", "girl", "woman", "teacheress"} else "him"
+        variants += [
+            (f"My {word} are very nice and I like {him} to.",
+             f"My {word} is very nice and I like {him} too.",
+             [("are", "is", "grammar"), ("to", "too", "spelling")]),
+        ]
+    elif w in _COLORS:
+        variants += [
+            (f"I like the {word} bag because it is realy nice.",
+             f"I like the {word} bag because it is really nice.",
+             [("realy", "really", "spelling"), ("nice", "nice", "spelling")]),
+        ]
+    elif w in _ADJECTIVES:
+        variants += [
+            (f"The boy is realy {word} and he plays evry day.",
+             f"The boy is really {word} and he plays every day.",
+             [("realy", "really", "spelling"), ("evry", "every", "spelling")]),
+        ]
+    elif w in _NUMBERS:
+        variants += [
+            (f"There are {word} book on the desck in my room.",
+             f"There are {word} books on the desk in my room.",
+             [("desck", "desk", "spelling"), ("book", "books", "grammar")]),
+        ]
+    elif w in _TIMES:
+        if w in _TIMES_MONTHS or w in _DAYS:
+            prep = "in" if w in _TIMES_MONTHS else "on"
+            variants += [
+                (f"I get up early {prep} {word} and I go to school afther breakfast.",
+                 f"I get up early {prep} {word} and I go to school after breakfast.",
+                 [("afther", "after", "spelling"), ("early", "early", "spelling")]),
+            ]
+        elif w == "morning":
+            variants += [
+                (f"I eat breakfast in the morning befor I go to scool.",
+                 f"I eat breakfast in the morning before I go to school.",
+                 [("befor", "before", "spelling"), ("scool", "school", "spelling")]),
+            ]
+        elif w == "night":
+            variants += [
+                (f"I read a book at night and then I go to beed.",
+                 f"I read a book at night and then I go to bed.",
+                 [("then", "then", "spelling"), ("beed", "bed", "spelling")]),
+            ]
+        else:  # today / tomorrow / yesterday
+            if w == "yesterday":
+                variants += [
+                    (f"Yesterday I played fotball in the park with my freind.",
+                     f"Yesterday I played football in the park with my friend.",
+                     [("fotball", "football", "spelling"),
+                      ("freind", "friend", "spelling")]),
+                ]
+            else:
+                variants += [
+                    (f"{word.capitalize()} I play fotball in the park with my freind.",
+                     f"{word.capitalize()} I play football in the park with my friend.",
+                     [("fotball", "football", "spelling"),
+                      ("freind", "friend", "spelling")]),
+                ]
+    elif w in _WEATHER_ADJ:
+        variants += [
+            (f"I like to play outsid when it is {word} and the sun shines.",
+             f"I like to play outside when it is {word} and the sun shines.",
+             [("outsid", "outside", "spelling"), ("shines", "shines", "spelling")]),
+        ]
+    elif w in _SKY:
+        variants += [
+            (f"I look at the {word} in the sky and I think it is realy beutifull.",
+             f"I look at the {word} in the sky and I think it is really beautiful.",
+             [("realy", "really", "spelling"),
+              ("beutifull", "beautiful", "spelling")]),
+        ]
+    elif w in _WEATHER_NOUN:
+        variants += [
+            (f"I do not like the {word} becuse I must stay insid.",
+             f"I do not like the {word} because I must stay inside.",
+             [("becuse", "because", "spelling"), ("insid", "inside", "spelling")]),
+        ]
+    elif w in _PREPS:
+        variants += [
+            (f"The cat sit {word} the table in my room evry dai.",
+             f"The cat sits {word} the table in my room every day.",
+             [("sit", "sits", "grammar"), ("dai", "day", "spelling")]),
+        ]
+    elif w in _DIRECTION:
+        if w == "far":
+            variants += [
+                (f"The park is not far from my hous and I go there evry dai.",
+                 f"The park is not far from my house and I go there every day.",
+                 [("hous", "house", "spelling"), ("dai", "day", "spelling")]),
+            ]
+        elif w == "left":
+            variants += [
+                (f"Turn left at the corner and then walk strait to the scool.",
+                 f"Turn left at the corner and then walk straight to the school.",
+                 [("strait", "straight", "spelling"), ("scool", "school", "spelling")]),
+            ]
+        else:  # right / straight / up / down ...
+            variants += [
+                (f"Go {word} and then turn left, the scool is not far away.",
+                 f"Go {word} and then turn left, the school is not far away.",
+                 [("then", "then", "spelling"), ("scool", "school", "spelling")]),
+            ]
+    elif w in _TIMEWORDS:
+        if w in {"breakfast", "lunch", "dinner"}:
+            variants += [
+                (f"I eat {word} at seven oclok and then I go to scool.",
+                 f"I eat {word} at seven o'clock and then I go to school.",
+                 [("oclok", "o'clock", "spelling"), ("scool", "school", "spelling")]),
+            ]
+        elif w in {"hour", "minute"}:
+            variants += [
+                (f"The lesson lasts one {word} and I listen very good.",
+                 f"The lesson lasts one {word} and I listen very well.",
+                 [("lasts", "lasts", "spelling"), ("good", "well", "grammar")]),
+            ]
+        elif w == "midnight":
+            variants += [
+                (f"At midnight I am alredee asleep in my beed.",
+                 f"At midnight I am already asleep in my bed.",
+                 [("alredee", "already", "spelling"), ("beed", "bed", "spelling")]),
+            ]
+        elif w == "noon":
+            variants += [
+                (f"At noon we eat lunch in the canteen and the food is tastey.",
+                 f"At noon we eat lunch in the canteen and the food is tasty.",
+                 [("canteen", "canteen", "spelling"), ("tastey", "tasty", "spelling")]),
+            ]
+        else:
+            variants += [
+                (f"I do my homwork evry dai at the same time.",
+                 f"I do my homework every day at the same time.",
+                 [("homwork", "homework", "spelling"), ("evry", "every", "spelling")]),
+            ]
+    elif w in _FURNITURE:
+        variants += [
+            (f"There is a {word} in my bedroom and it is realy nice.",
+             f"There is a {word} in my bedroom and it is really nice.",
+             [("realy", "really", "spelling"), ("bedroom", "bedroom", "spelling")]),
+        ]
+    elif w in _NATURE:
+        variants += [
+            (f"I see the {word} from my windo and I like it verry much.",
+             f"I see the {word} from my window and I like it very much.",
+             [("windo", "window", "spelling"), ("verry", "very", "spelling")]),
+        ]
+    elif w in _UNCOUNTABLE:
+        verb = "drink" if w in _DRINKS else "eat"
+        variants += [
+            (f"I {verb} some {word} evry morning because it is tastey.",
+             f"I {verb} some {word} every morning because it is tasty.",
+             [("evry", "every", "spelling"), ("tastey", "tasty", "spelling")]),
+        ]
+    elif w in _PLACES:
+        variants += [
+            (f"I go to the {word} with my freind on Sunday and we have fun there.",
+             f"I go to the {word} with my friend on Sunday and we have fun there.",
+             [("freind", "friend", "spelling"), ("there", "there", "spelling")]),
+        ]
+    else:
+        variants += [
+            (f"I like the {word} but my freind do not like it.",
+             f"I like the {word} but my friend {fix} not like it.",
+             [("freind", "friend", "spelling"), ("do", fix, "grammar")]),
+            (f"My freind likes the {word} and I like it too.",
+             f"My friend likes the {word} and I like it too.",
+             [("freind", "friend", "spelling"), ("likes", "like", "grammar")]),
+            (f"Look at the {word}! It is realy beautifull.",
+             f"Look at the {word}! It is really beautiful.",
+             [("realy", "really", "spelling"),
+              ("beautifull", "beautiful", "spelling")]),
+            (f"Do you like the {word}? I not liked it yesterdai.",
+             f"Do you like the {word}? I did not like it yesterday.",
+             [("yesterdai", "yesterday", "spelling"),
+              ("not", "did not", "grammar")]),
+        ]
+    broken, correct, err_defs = random.choice(variants)
+    errors = [{"word": w, "correct": c, "type": t} for w, c, t in err_defs]
+    exercise = build_exercise(broken, errors)
+    if exercise:
+        exercise["correct"] = correct
+    return exercise
 
 
 def _norm_token(token: str) -> str:
@@ -156,7 +647,7 @@ def build_exercise(broken: str, errors: List[Dict]) -> Optional[Dict]:
 
     Returns None, wenn etwas nicht stimmt (-> Fallback wird genutzt).
     """
-    if not broken or not isinstance(errors, list) or len(errors) != 2:
+    if not broken or not isinstance(errors, list) or not 2 <= len(errors) <= 3:
         return None
 
     # KI-Antworten können Markdown-Markierungen enthalten — entfernen
@@ -190,7 +681,10 @@ def build_exercise(broken: str, errors: List[Dict]) -> Optional[Dict]:
         })
 
     if {e["type"] for e in out_errors} != {"grammar", "spelling"}:
-        return None
+        # Beide Rechtschreibfehler sind erlaubt, wenn der Satz sonst keinen
+        # Grammatikfehler enthält (z. B. "realy" + "beautifull").
+        if len(out_errors) != 2 or all(e["type"] != "spelling" for e in out_errors):
+            return None
 
     return {
         "broken": broken,
@@ -200,17 +694,29 @@ def build_exercise(broken: str, errors: List[Dict]) -> Optional[Dict]:
 
 
 def _local_exercise(word: str) -> Optional[Dict]:
-    """Erzeugt eine Aufgabe aus den lokalen Vorlagen (Zufallsvorlage, Retry bei Kollision)."""
-    templates = list(_LOCAL_TEMPLATES)
+    """Erzeugt eine Aufgabe aus den lokalen Vorlagen (nur passende, Zufallsauswahl)."""
+    templates = [t for t in _LOCAL_TEMPLATES if _template_fits(t, word)]
+    # "eat the breakfast/lunch/dinner" ist Tautologie — Mahlzeiten nur in den
+    # Rucksack/Schreibtisch-Vorlagen.
+    if word.lower().strip() in {"breakfast", "lunch", "dinner", "food"}:
+        templates = [t for t in templates if "eat the {w}" not in t["correct"]]
     random.shuffle(templates)
+    # "a" vor Vokal zu "an" ("There is a apple" -> "There is an apple")
     for tpl in templates:
         broken = tpl["broken"].replace("{w}", word)
         correct = tpl["correct"].replace("{w}", word)
+        broken = re.sub(r"\ba (?=[aeiouAEIOU])", "an ", broken)
+        correct = re.sub(r"\ba (?=[aeiouAEIOU])", "an ", correct)
+        # Fehler-Markierungen {wort} der Vorlage entfernen — sonst sind die
+        # Fehler für die Schüler in den Klammern sichtbar. build_exercise /
+        # _norm_token entfernen die Klammern ohnehin beim Abgleich.
+        broken = re.sub(r"\{(\w+)\}", r"\1", broken)
         exercise = build_exercise(broken, [dict(e) for e in tpl["errors"]])
         if exercise:
             exercise["correct"] = correct
             return exercise
-    return None
+    # Wort passt in keine Vorlage (z. B. Adjektiv/Unzählbares) → neutraler Satz
+    return _generic_exercise(word)
 
 
 def generate_mistake_sentences(words: List[Dict]) -> Dict[int, Dict]:
