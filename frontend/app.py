@@ -213,17 +213,16 @@ st.markdown("""
     .stSelectbox > div > div > div { min-height: 48px !important; }
 }
 
-/* === Login-Screen: rechtes Textfeld bündig unter den Anmelden-Button === */
+/* === Login-Screen: "Neuer Name" bündig zum Anmelden-Button === */
 /* Klasse wird per JS gesetzt (Streamlit 1.29 hat keine stabilen Widget-IDs).
-   Die Spalte wird zum Flex-Container, damit margin-top:auto das Feld nach
-   unten auf Höhe des Anmelden-Buttons schiebt. */
-[data-testid="column"]:has(.hunt-align-bottom) { display: flex !important; }
-[data-testid="column"]:has(.hunt-align-bottom) > div { flex: 1 1 auto; }
-[data-testid="column"]:has(.hunt-align-bottom) [data-testid="stVerticalBlockBorderWrapper"] > div { min-height: 100%; }
-/* -10px gleicht den Streamlit-Zeilenabstand aus: Feldunterkante == Button-Unterkante */
-/* 16px gleicht den unteren Zeilenabstand von Streamlit aus:
-   Feldunterkante == Unterkante des Anmelden-Buttons. */
-.hunt-align-bottom { margin-top: auto !important; margin-bottom: 16px !important; }
+   Nur im Zwei-Spalten-Layout (>767px); bei schmalem Fenster stapelt Streamlit
+   die Spalten und das Feld liegt ohnehin direkt unter dem Button. */
+@media (min-width: 768px) {
+    [data-testid="column"]:has(.hunt-align-bottom) { display: flex !important; }
+    [data-testid="column"]:has(.hunt-align-bottom) > div { flex: 1 1 auto; }
+    [data-testid="column"]:has(.hunt-align-bottom) [data-testid="stVerticalBlockBorderWrapper"] > div { min-height: 100%; }
+    .hunt-align-bottom { margin-top: auto !important; }
+}
 
 /* === Verhindere horizontales Scrollen === */
 html, body, .stApp { overflow-x: hidden !important; }
@@ -324,14 +323,24 @@ def login_screen():
     st.components.v1.html(
         """<script>
         (function() {
-            try {
-                var d = window.parent.document;
-                var inp = d.querySelector('input[aria-label^="Neuer Name"]');
-                if (!inp) return;
-                var block = inp.closest('[data-testid="element-container"]') ||
-                            inp.closest('.stTextInput');
-                if (block) block.classList.add('hunt-align-bottom');
-            } catch (e) {}
+            function align() {
+                try {
+                    var d = window.parent.document;
+                    var inp = d.querySelector('input[aria-label^="Neuer Name"]');
+                    if (!inp) return false;
+                    var block = inp.closest('[data-testid="element-container"]') ||
+                                inp.closest('.stTextInput');
+                    if (block) block.classList.add('hunt-align-bottom');
+                    return true;
+                } catch (e) { return false; }
+            }
+            // Streamlit rendert nach dem Iframe-Start weiter -> mehrfach versuchen.
+            if (!align()) {
+                var tries = 0;
+                var t = setInterval(function() {
+                    if (align() || ++tries > 20) clearInterval(t);
+                }, 250);
+            }
         })();
         </script>""",
         height=0,
