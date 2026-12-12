@@ -376,17 +376,24 @@ async def start_mistake_hunt(request: MistakeHuntRequest):
         )
 
     count = min(count, len(words))
-    # Vorzugsweise Wörter, für die ein echtes Satz-Template passt (sinnvolle
-    # Alltagssätze); der Generik-Fallback ("I like the eight") kommt erst am
-    # Ende zum Zug.
+    # Gleichmäßig über den GEWÄHLTEN Bereich verteilen: sonst würden immer
+    # nur die wenigen Wörter mit fester Satz-Vorlage gezogen und der Rest
+    # des Bereichs nie angezeigt.
     from ai.mistake_sentences import _template_fits as _fits, _LOCAL_TEMPLATES
 
     def _has_template(word: str) -> bool:
         return any(_fits(t, word) for t in _LOCAL_TEMPLATES)
 
     preferred = [w for w in words if _has_template(w.get("english_word", ""))]
-    pool = preferred if len(preferred) >= count else words
-    selected = random.sample(pool, count)
+    rest = [w for w in words if not _has_template(w.get("english_word", ""))]
+    # Auswahl gewichtet mischen (beide Gruppen intern zufällig), dann die
+    # ersten count nehmen: der ganze Bereich kommt an, Vorlagen-Wörter nur
+    # anteilig — sonst würde immer derselbe kleine Vorrat gezogen.
+    random.shuffle(preferred)
+    random.shuffle(rest)
+    mixed = preferred + rest
+    random.shuffle(mixed)
+    selected = mixed[:count]
 
     try:
         exercises = generate_mistake_sentences(selected)

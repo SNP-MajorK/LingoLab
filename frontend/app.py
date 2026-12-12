@@ -1209,7 +1209,7 @@ Tippe auf die Wörter, die du für falsch hältst, und drücke dann auf **Prüfe
 """
     )
 
-    hc1, hc2, hc3 = st.columns([1.4, 1.2, 0.8])
+    hc1, hc2, hc3, hc4 = st.columns([1.4, 1.2, 0.8, 1.6])
     with hc1:
         hunt_scope_label = st.selectbox(
             "Vokabel-Bereich", list(SCOPE_LABELS.keys()), key="hunt_scope"
@@ -1223,6 +1223,21 @@ Tippe auf die Wörter, die du für falsch hältst, und drücke dann auf **Prüfe
         hunt_start_clicked = st.button(
             "🔍 Fehlerjagd starten", key="hunt_start"
         )
+    with hc4:
+        # Zeigt, wie viele Woerter der gewaehlte Bereich ueberhaupt liefert —
+        # damit klar ist, woraus die Saetze gebaut werden.
+        try:
+            _st, _res = api_get(
+                f"/vocabulary?user_id={st.session_state['user']['id']}"
+                f"&scope={SCOPE_LABELS[hunt_scope_label]}"
+            )
+            if _st == 200:
+                st.caption(
+                    f"📚 Bereich {hunt_scope_label}: {_res.get('count', 0)} Vokabeln"
+                    " — die Sätze nutzen genau diese Wörter."
+                )
+        except Exception:
+            pass
 
     if hunt_start_clicked:
         with st.spinner("Fehlerjagd wird vorbereitet... (Sätze werden ggf. per KI erstellt)"):

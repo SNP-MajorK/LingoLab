@@ -187,6 +187,44 @@ _VERBS = {
     "close", "closes", "open", "opens", "turn", "turns", "wear", "wears",
 }
 
+# Kommt in den Tier-/Rucksack-Vorlagen ("There is a study in her backpack")
+# als Substantiv nicht vor — wie "study" falsch aussortiert werden.
+_FAKE_NOUNS = {"study"}
+
+# Verben, die sinnvoll ein Objekt wie "my homework" tragen.
+_HOMEWORK_VERBS = {
+    "do", "does", "make", "makes", "write", "writes", "read", "reads",
+    "finish", "finishes", "begin", "begins", "start", "starts", "end",
+    "ends", "check", "checks", "learn", "learns", "study", "studies",
+}
+
+# Verben, die ohne Objekt ("I sell in class") sinnlos wirken — sie bekommen
+# ein konkretes Schulalltags-Objekt.
+_SCHOOLOBJ_VERBS = {
+    "sell", "sells", "buy", "buys", "take", "takes", "bring", "brings",
+    "carry", "carries", "hold", "holds", "show", "shows", "hide", "hides",
+    "pack", "packs", "find", "finds", "lose", "loses", "keep", "keeps",
+    "break", "breaks", "catch", "catches", "throw", "throws", "kick",
+    "kicks", "turn", "turns", "call", "calls", "count", "counts",
+    "spell", "spells", "translate", "translates", "hear", "hears",
+}
+
+# Verben, die sinnvoll ein Zimmer/Haus als Objekt tragen.
+_CHORE_VERBS = {
+    "clean", "cleans", "tidy", "tidies", "wash", "washes", "open",
+    "opens", "close", "closes", "fix", "fixes", "paint", "paints",
+    "decorate", "decorates", "furnish", "furnishes",
+}
+
+# Verben, die sinnvoll "to school" verbinden ("I ride to school"). Alles
+# andere in _VERBS (find, open, end, ...) würde dort Unsinn ergeben.
+_MOTION_VERBS = {
+    "go", "goes", "come", "comes", "walk", "walks", "run", "runs",
+    "ride", "rides", "fly", "flies", "skate", "skates", "ski", "skis",
+    "drive", "drives", "hurry", "hurries", "cycle", "cycles",
+    "travel", "travels", "move", "moves",
+}
+
 # Zahlen/Orte/Kleidung/Uhrzeiten: in keinem der Satzbausteine sinnvoll.
 _OBVIOUSLY_ODD = {
     "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
@@ -359,7 +397,7 @@ def _template_fits(tpl: Dict, word: str) -> bool:
     w = word.lower().strip()
     if "{w}" not in tpl["correct"]:
         return True
-    if w in _OBVIOUSLY_ODD or w in _VERBS:
+    if w in _OBVIOUSLY_ODD or w in _FAKE_NOUNS or w in _VERBS:
         return False
     correct = tpl["correct"]
     needs_a = " a {w}" in correct
@@ -418,20 +456,70 @@ def _generic_exercise(word: str) -> Optional[Dict]:
 
     variants = []
     if w in _VERBS:
-        # Verben: als Tätigkeitswort einsetzen ("I drive to school every dai").
+        # Verben: als Tätigkeitswort einsetzen. Das "zur Schule"-Muster passt
+        # nur zu Fortbewegungsverben — für alle anderen ("I find to school")
+        # wäre der Satz Unsinn, die nutzen die Schulranzen-Muster unten.
         verb = word
-        third = verb + "s" if not verb.endswith(("s", "o", "ch", "sh", "x")) else verb + "es"
-        variants += [
-            (f"I {verb} to school evry dai.",
-             f"I {verb} to school every day.",
-             [("evry", "every", "spelling"), ("dai", "day", "spelling")]),
-            (f"She {third} to school evry dai and she is never late.",
-             f"She {third} to school every day and she is never late.",
-             [("evry", "every", "spelling"), ("dai", "day", "spelling")]),
-        ]
-        if verb.lower() == "like":
-            # "I like to school" ist Unsinn — für "like" nur das 2. Muster.
-            variants = variants[1:]
+        if verb.lower().endswith("y") and verb[-2:-1].lower() not in "aeiou":
+            third = verb[:-1] + "ies"          # fly -> flies, study -> studies
+        elif verb.endswith(("s", "o", "ch", "sh", "x")):
+            third = verb + "es"                # go -> goes, wash -> washes
+        else:
+            third = verb + "s"
+        if verb.lower() in {"like", "likes", "love", "loves", "hate",
+                             "hates", "want", "wants"}:
+            # Gefühls-/Wunschverben brauchen ein Objekt ("I like my class"),
+            # "I like in class" oder "I like to school" ist kein Kindersatz.
+            variants += [
+                (f"I {verb} my class becuse the teacher is nice.",
+                 f"I {verb} my class because the teacher is nice.",
+                 [("becuse", "because", "spelling"), ("teacher", "teacher", "spelling")]),
+                (f"She {third} recess and we play fotball then.",
+                 f"She {third} recess and we play football then.",
+                 [("recess", "recess", "spelling"), ("fotball", "football", "spelling")]),
+            ]
+        elif verb.lower() in _MOTION_VERBS:
+            variants += [
+                (f"I {verb} to school evry dai.",
+                 f"I {verb} to school every day.",
+                 [("evry", "every", "spelling"), ("dai", "day", "spelling")]),
+                (f"She {third} to school evry dai and she is never late.",
+                 f"She {third} to school every day and she is never late.",
+                 [("evry", "every", "spelling"), ("dai", "day", "spelling")]),
+            ]
+        elif verb.lower() in _HOMEWORK_VERBS:
+            variants += [
+                (f"I {verb} my homework evry dai and then I go to scool.",
+                 f"I {verb} my homework every day and then I go to school.",
+                 [("evry", "every", "spelling"), ("scool", "school", "spelling")]),
+            ]
+        elif verb.lower() in _CHORE_VERBS:
+            variants += [
+                (f"I {verb} my room evry Saturday becuse it is dirty.",
+                 f"I {verb} my room every Saturday because it is dirty.",
+                 [("evry", "every", "spelling"), ("becuse", "because", "spelling")]),
+            ]
+        elif verb.lower() in _SCHOOLOBJ_VERBS:
+            # diese Verben brauchen ein konkretes Objekt ("I sell my toys")
+            variants += [
+                (f"I {verb} my toys to my freind becuse I am nice.",
+                 f"I {verb} my toys to my friend because I am nice.",
+                 [("freind", "friend", "spelling"), ("becuse", "because", "spelling")]),
+                (f"She {third} her bag evry morning befor the lesson.",
+                 f"She {third} her bag every morning before the lesson.",
+                 [("evry", "every", "spelling"), ("befor", "before", "spelling")]),
+            ]
+        else:
+            # generisches Tätigkeitswort: "in der Stunde" + "mit dem Freund"
+            # passt zu fast jedem Verb und ergibt Alltagssätze.
+            variants += [
+                (f"I {verb} in class evry dai and the lesson is fun.",
+                 f"I {verb} in class every day and the lesson is fun.",
+                 [("evry", "every", "spelling"), ("lesson", "lesson", "spelling")]),
+                (f"I {verb} with my freind afther school and we laugh a lot.",
+                 f"I {verb} with my friend after school and we laugh a lot.",
+                 [("freind", "friend", "spelling"), ("afther", "after", "spelling")]),
+            ]
     elif w in _PEOPLE:
         him = "her" if w in {"mother", "mum", "mom", "grandmother", "aunt",
                              "sister", "girl", "woman", "teacheress"} else "him"
