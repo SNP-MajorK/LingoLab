@@ -221,11 +221,15 @@ html, body, .stApp { overflow-x: hidden !important; }
 """, unsafe_allow_html=True)
 
 # Backend-URL (wird später angepasst)
-# In Docker Umgebung verwenden wir den Service-Namen, sonst localhost
+# In Docker Umgebung verwenden wir den Service-Namen, sonst localhost.
+# Wichtig: 127.0.0.1 statt localhost — auf Windows löst "localhost" gern erst
+# über IPv6 (::1) auf; lauscht der Server nur auf IPv4, verpufft jeder
+# Verbindungsversuch ~2 Sekunden im DNS-/Dual-Stack-Handshake und alle
+# Backend-Aufrufe werden unnötig langsam.
 if os.getenv("DOCKER_ENV", "false") == "true":
     BACKEND_URL = os.getenv("BACKEND_URL", "http://backend:8000")
 else:
-    BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000")
+    BACKEND_URL = os.getenv("BACKEND_URL", "http://127.0.0.1:8000")
 
 # URL, die der Browser direkt erreichen kann (für JS-fetch in der Fehlerjagd).
 # Im Docker-Container ist "localhost" falsch — der Browser liegt außerhalb.
@@ -234,7 +238,7 @@ if os.getenv("DOCKER_ENV", "false") == "true":
     # Fallback für Python-Code (nicht im Browser); JS leitet es zur Laufzeit ab
     HUNT_BACKEND_URL = os.getenv("HUNT_BACKEND_URL", "")  # leer = dynamisch aus JS
 else:
-    HUNT_BACKEND_URL = os.getenv("HUNT_BACKEND_URL", "http://localhost:8000")
+    HUNT_BACKEND_URL = os.getenv("HUNT_BACKEND_URL", "http://127.0.0.1:8000")
 
 # ----------------------------------------------------------------------
 # Login-System: Benutzer auswählen oder erstellen
@@ -393,9 +397,14 @@ SCOPE_LABELS = {
 # Backend-Hilfsfunktionen
 # ----------------------------------------------------------------------
 
+# Eine wiederverwendete Session: hält die Backend-Verbindung offen
+# (Keep-Alive), statt für jeden Aufruf neu zu verbinden.
+_http = requests.Session()
+
+
 def api_post(path, payload, timeout=45):
     """POST-Aufruf ans Backend. Gibt (status, json_dict) zurück."""
-    response = requests.post(f"{BACKEND_URL}{path}", json=payload, timeout=timeout)
+    response = _http.post(f"{BACKEND_URL}{path}", json=payload, timeout=timeout)
     try:
         data = response.json()
     except ValueError:
@@ -405,7 +414,7 @@ def api_post(path, payload, timeout=45):
 
 def api_get(path, timeout=10):
     """GET-Aufruf ans Backend. Gibt (status, json_dict) zurück."""
-    response = requests.get(f"{BACKEND_URL}{path}", timeout=timeout)
+    response = _http.get(f"{BACKEND_URL}{path}", timeout=timeout)
     try:
         data = response.json()
     except ValueError:
